@@ -591,6 +591,19 @@ class BuiltinRunner:
 
     # ------------------------------------------------------------ 一轮
 
+    def _deepseek_environment(self, env: Dict[str, str]) -> Dict[str, str]:
+        """把「设置 → 计费平台」里生效档案的密钥交给 dsh。
+
+        dsh 按路由读取对应环境变量（玻尔为 BOHRIUM_API_KEY）；工作台不传时，它只能靠自己的
+        凭据库，读不到就报 MISSING_CREDENTIAL。没有生效档案或读取失败时保持继承的环境。
+        """
+        try:
+            from endpoint_profiles import EndpointProfiles
+            return EndpointProfiles(self.data_dir).environment(env)
+        except Exception:  # 平台档案损坏不能让派单本身失败
+            LOGGER.warning("Cannot apply DeepSeek endpoint profile", exc_info=True)
+            return env
+
     def _run_dir(self, run_id: str) -> Path:
         path = self.data_dir / "runtime" / "runs" / run_id
         path.mkdir(parents=True, exist_ok=True)
@@ -637,6 +650,8 @@ class BuiltinRunner:
                                       resume_id=native_id)
                 first = sent
             env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+            if agent not in {"Claude", "Codex", "Antigravity"}:
+                env = self._deepseek_environment(env)
             process = self.popen(command, cwd=run["workspace_dir"], env=env, stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, **hidden_window_options())
         except RunError:
