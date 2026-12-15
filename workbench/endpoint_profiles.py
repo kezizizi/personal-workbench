@@ -84,8 +84,9 @@ def _read_deepseek(api_key, base_url):
     url = (base_url or PLATFORMS["deepseek"]["base_url"]).rstrip("/") + "/user/balance"
     request = urllib.request.Request(url, headers={"Authorization": f"Bearer {api_key}",
                                                    "Accept": "application/json"})
+    from onboarding import provider_opener
     try:
-        with urllib.request.urlopen(request, timeout=_HTTP_TIMEOUT) as response:
+        with provider_opener(url).open(request, timeout=_HTTP_TIMEOUT) as response:
             document = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         return _Reading(False, error=f"HTTP {exc.code}")
@@ -161,8 +162,9 @@ def _read_siliconflow(api_key, base_url):
     url = (base_url or PLATFORMS["siliconflow"]["base_url"]).rstrip("/") + "/user/info"
     request = urllib.request.Request(url, headers={"Authorization": f"Bearer {api_key}",
                                                    "Accept": "application/json"})
+    from onboarding import provider_opener
     try:
-        with urllib.request.urlopen(request, timeout=_HTTP_TIMEOUT) as response:
+        with provider_opener(url).open(request, timeout=_HTTP_TIMEOUT) as response:
             document = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         return _Reading(False, error=f"HTTP {exc.code}")
@@ -229,17 +231,36 @@ class EndpointProfiles:
 
         An empty result means the assistant's own configuration is left alone.
         """
+        from onboarding import DIRECT_MODEL_HOSTS
+
         profile = self.active()
         if not profile:
             return dict(os.environ if inherited is None else inherited)
         entry = self.get(profile)
-        platform = PLATFORMS.get(entry.get("platform", ""))
+        platform_id = entry.get("platform", "")
+        platform = PLATFORMS.get(platform_id)
         env = dict(os.environ if inherited is None else inherited)
         if not platform or not platform.get("key_env"):
             return env
         key = self._key(profile)
         if key:
+            for other in PLATFORMS.values():
+                if other["key_env"] and other["key_env"] != platform["key_env"]:
+                    env.pop(other["key_env"], None)
             env[platform["key_env"]] = key
+        host = urllib.parse.urlsplit(entry.get("base_url") or "").hostname
+        if (platform_id == "bohrium" or host in DIRECT_MODEL_HOSTS) and any(
+            env.get(name) for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+                                       "http_proxy", "https_proxy", "all_proxy", "NO_PROXY", "no_proxy")
+        ):
+            existing = env.get("NO_PROXY") or env.get("no_proxy") or ""
+            parts = [part.strip() for part in existing.split(",") if part.strip()]
+            for direct_host in sorted(DIRECT_MODEL_HOSTS):
+                if direct_host not in parts:
+                    parts.append(direct_host)
+            merged = ",".join(parts)
+            env["NO_PROXY"] = merged
+            env["no_proxy"] = merged
         return env
 
     def balance(self, profile, *, refresh=False):
@@ -354,3 +375,12 @@ class EndpointProfiles:
             self.document = updated
         self.cache.pop(profile, None)
         return {"active": profile}
+
+
+def apply_endpoint_environment(data_dir, env):
+    """Apply active DeepSeek endpoint profile env vars; keep inherited env on error."""
+    try:
+        return EndpointProfiles(data_dir).environment(env)
+    except Exception:  # 平台档案损坏不能让派单本身失败
+        LOGGER.warning("Cannot apply DeepSeek endpoint profile", exc_info=True)
+        return env

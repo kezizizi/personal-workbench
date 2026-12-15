@@ -4,6 +4,7 @@ import sys
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("WORKBENCH_MODE", "test")
@@ -28,13 +29,13 @@ class ProviderProxyTests(unittest.TestCase):
     def test_loopback_still_bypasses_proxy(self):
         self.assertEqual(proxies(onboarding.provider_opener("http://127.0.0.1:11434/v1")), {})
 
-    @unittest.skipUnless(urllib.request.getproxies(), "本机没有系统代理")
     def test_other_providers_keep_system_proxy(self):
-        self.assertNotEqual(proxies(onboarding.provider_opener("https://api.openai.com/v1/chat/completions")), {})
+        with patch.object(urllib.request, "getproxies", return_value={"https": "http://127.0.0.1:7897"}):
+            self.assertNotEqual(proxies(onboarding.provider_opener("https://api.openai.com/v1/chat/completions")), {})
 
-    @unittest.skipUnless(urllib.request.getproxies(), "本机没有系统代理")
     def test_lookalike_host_is_not_direct(self):
-        self.assertNotEqual(proxies(onboarding.provider_opener("https://open.bohrium.com.evil.example/v1")), {})
+        with patch.object(urllib.request, "getproxies", return_value={"https": "http://127.0.0.1:7897"}):
+            self.assertNotEqual(proxies(onboarding.provider_opener("https://open.bohrium.com.evil.example/v1")), {})
 
 
 if __name__ == "__main__":
