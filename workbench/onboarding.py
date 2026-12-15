@@ -362,9 +362,14 @@ class _ModelHTTPSHandler(urllib.request.HTTPSHandler):
         return self.do_open(_ModelHTTPSConnection, request, context=self._context)
 
 
+# 国内模型网关直连：经本机科学上网代理时，长回答会被代理中途掐断（SSL EOF），
+# 表现为「模型的回答没有收完就断开了」。只按完整主机名匹配，不按前缀。
+DIRECT_MODEL_HOSTS = frozenset({"open.bohrium.com", "openapi.dp.tech"})
+
+
 def provider_opener(url, *, wait_for_model=False):
     handlers = [NoRedirect()]
-    if model_key_optional(None, url):
+    if model_key_optional(None, url) or urlsplit(url).hostname in DIRECT_MODEL_HOSTS:
         handlers.append(urllib.request.ProxyHandler({}))
     if wait_for_model:
         handlers.extend((_ModelHTTPHandler(), _ModelHTTPSHandler()))

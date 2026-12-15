@@ -280,12 +280,10 @@ class BuiltinRunner:
 
     def get(self, run_id: str) -> Dict[str, Any]:
         from store import run_view
-
         return run_view(self.store.get_run(run_id))
 
     def list(self, card_id: Optional[str] = None) -> List[Dict[str, Any]]:
         from store import run_view
-
         return [run_view(run) for run in self.store.list_runs(card_id=card_id)]
 
     def events(self, run_id: str, after: int = 0) -> List[Dict[str, Any]]:
@@ -492,7 +490,6 @@ class BuiltinRunner:
 
     def _card_activity(self, run: Dict[str, Any], action: str, extra: Dict[str, Any]) -> None:
         from store import Actor
-
         try:
             self.store.record_dispatch_event(run["card_id"], run["dispatch_id"] or run["id"], action,
                                              Actor(kind="assistant", name=run["agent"], dispatch_id=run["dispatch_id"] or run["id"],
@@ -614,6 +611,7 @@ class BuiltinRunner:
             # 简报已渲染好授权说明（令牌占位符）；这里只在送进进程的文本里换入本轮令牌，记录里仍是占位符。
             sent = text.replace(GRANT_PLACEHOLDER, token)
             directory = self._run_dir(run_id)
+            env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
             if agent == "Claude":
                 mcp_file = directory / "mcp.json"
                 mcp_file.write_text(json.dumps(claude_mcp_config(spec)), encoding="utf-8")
@@ -631,12 +629,13 @@ class BuiltinRunner:
                 command = agy_command(executable, plan_mode=run["plan_mode"])
                 first = acp.initialize()
             else:
+                from endpoint_profiles import apply_endpoint_environment
                 mcp_file = directory / "mcp.yml"
                 mcp_file.write_text(dsh_mcp_patch(spec), encoding="utf-8")
                 command = dsh_command(executable, mcp_file=mcp_file, plan_mode=run["plan_mode"],
                                       resume_id=native_id)
                 first = sent
-            env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+                env = apply_endpoint_environment(self.data_dir, env)
             process = self.popen(command, cwd=run["workspace_dir"], env=env, stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, **hidden_window_options())
         except RunError:

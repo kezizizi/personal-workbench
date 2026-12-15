@@ -243,6 +243,32 @@ class RunnerTests(unittest.TestCase):
                          ["完成", "完成"])
         self.assertTrue({"thinking", "tool_call", "tool_result", "message"} <= set(self.kinds(run_id)))
 
+    def test_dsh_launch_receives_active_endpoint_key(self):
+        """DeepSeek 派单要带上「计费平台」里生效档案的密钥与直连列表，否则 dsh 报 MISSING_CREDENTIAL 或被代理断流。"""
+        import endpoint_profiles
+        profiles = endpoint_profiles.EndpointProfiles(self.root / "data")
+        with (
+            patch.object(endpoint_profiles.EndpointProfiles, "_save_key", lambda *a: None),
+            patch.object(endpoint_profiles.EndpointProfiles, "_key", lambda self, profile: "cpk-test-key"),
+            patch.dict(os.environ, {"HTTPS_PROXY": "http://127.0.0.1:7897", "NO_PROXY": "127.0.0.1"}, clear=False),
+        ):
+            profile = profiles.save("玻尔", "bohrium", key="cpk-test-key")
+            profiles.set_active(profile)
+            os.environ.pop("BOHRIUM_API_KEY", None)
+            run_id = self.start("dsh")["id"]
+            self.settled(run_id)
+        launched_env = self.popen_calls[0]["env"]
+        self.assertEqual(launched_env.get("BOHRIUM_API_KEY"), "cpk-test-key")
+        self.assertIn("open.bohrium.com", launched_env.get("NO_PROXY", ""))
+        self.assertIn("openapi.dp.tech", launched_env.get("NO_PROXY", ""))
+        self.assertNotIn("cpk-test-key", json.dumps(self.store.get_run(run_id), ensure_ascii=False))
+
+    def test_dsh_launch_without_endpoint_profile_keeps_inherited_env(self):
+        with patch.dict(os.environ, {"BOHRIUM_API_KEY": "inherited"}):
+            run_id = self.start("dsh")["id"]
+            self.settled(run_id)
+        self.assertEqual(self.popen_calls[0]["env"].get("BOHRIUM_API_KEY"), "inherited")
+
     def test_dsh_reports_structured_credential_error(self):
         os.environ["FAKE_SCENARIO"] = "fail"
         run_id = self.start("dsh")["id"]
