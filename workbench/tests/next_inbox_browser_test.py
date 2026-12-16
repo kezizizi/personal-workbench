@@ -135,6 +135,7 @@ class Stub:
         self.inbox_status = 200
         self.analysis_finished = False
         self.parse_error = ""
+        self.extra_logs: list[dict] = []
         self.setup_patch = {"wechat_available": True, "wechat": True}
         self.runs = _runs(recent=[_run(RUN_A, "success", "brief")], undo=RUN_A)
         self.posts: list[tuple[str, dict]] = []
@@ -211,7 +212,7 @@ def _install_routes(page, stub: Stub):
     page.route(re.compile(r"/api/wechat/recent-logs$"), lambda route: fulfill(route, {"logs": [
         {"filename": "2026-12-11_0930_wechat_raw.md", "md_path": ARCHIVE_PATH, "mtime": "2026-12-11 09:31",
          "window": {"start": "2026-12-10T09:30:00", "end": "2026-12-11T09:30:00", "hours": 24}, "messages": 3, "chats_count": 2,
-         "analyzed": False}]}))
+         "analyzed": False}, *stub.extra_logs]}))
     page.route(re.compile(r"/api/wechat/archive\?"), lambda route: fulfill(route, {
         "archive": {"filename": "2026-12-11_0930_wechat_raw.md", "md_path": ARCHIVE_PATH,
                     "window": {"start": "2026-12-10T09:30:00", "end": "2026-12-11T09:30:00", "hours": 24},
@@ -440,23 +441,23 @@ def run_suite(shots_dir: Path | None = None):
             # WeChat tab: idle, one status line, secondary options folded, no internal terms
             page.get_by_role("button", name="导入").click()
             drawer.get_by_role("tab", name="微信采集").click()
-            expect(drawer.get_by_label("采集状态")).to_contain_text("上次采集 2026-12-11 09:30 · 成功 · 耗时 42 秒")
-            expect(drawer.get_by_role("link", name="设置里的模型")).to_have_attribute("href", "#/settings/models")
+            expect(drawer.get_by_label("采集状态")).to_contain_text("上次采集 2026-12-11 09:30 · 成功")
             collect = drawer.get_by_role("button", name="采集新消息")
             expect(collect).to_be_enabled()
-            for term in ("水位线", "绑定附件", "未开始", "撤销最近一次推进", "本次采集保留"):
+            for term in ("水位线", "绑定附件", "未开始", "撤销最近一次推进", "本次采集保留", "将用", "采集电脑时间"):
                 expect(drawer).not_to_contain_text(term)
             keep = drawer.get_by_role("checkbox", name="这次采集后不前移进度")
             expect(keep).to_be_hidden()
             drawer.get_by_text("更多选项").click()
             expect(keep).to_be_visible()
+            expect(drawer.get_by_role("link", name="设置")).to_have_attribute("href", "#/settings/models")
             keep.check()
 
             # INBOX-07.02 undo with a second confirmation
             drawer.get_by_role("button", name="撤销上次采集进度").click()
-            expect(drawer.get_by_text("撤销后采集进度回到")).to_be_visible()
+            expect(drawer.get_by_text("撤销后进度回到")).to_be_visible()
             drawer.get_by_role("button", name="取消", exact=True).click()
-            expect(drawer.get_by_text("撤销后采集进度回到")).to_have_count(0)
+            expect(drawer.get_by_text("撤销后进度回到")).to_have_count(0)
             assert not any(path.endswith("undo-watermark") for path, _ in stub.posts)
             drawer.get_by_role("button", name="撤销上次采集进度").click()
             drawer.get_by_role("button", name="确认撤销").click()
@@ -464,9 +465,14 @@ def run_suite(shots_dir: Path | None = None):
             assert stub.last("undo-watermark") == {"end": "2026-12-11T09:30:00", "run_id": RUN_A}
 
             # Recent runs list only the essentials; the run id sits under 详情
-            runs_section = drawer.get_by_label("近期采集轮次")
-            expect(runs_section).to_contain_text("2026-12-11 09:30 · 成功 · 3 条消息")
+            runs_section = drawer.get_by_label("近期采集", exact=True)
+            expect(runs_section).to_contain_text("2026-12-11 09:30")
+            expect(runs_section).to_contain_text("成功")
+            expect(runs_section).to_contain_text("3 条消息")
             expect(runs_section.get_by_text("run-aaaa", exact=False)).to_be_hidden()
+            runs_section.get_by_text("详情", exact=True).first.click()
+            expect(runs_section).to_contain_text("耗时 42 秒")
+            expect(runs_section.get_by_text("run-aaaa", exact=False)).to_be_visible()
 
             # INBOX-07.03 start collection (stub only): no_advance follows the option; running shows only overall progress
             stub.runs = _runs(active=[_run("run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "running", "history",
@@ -533,13 +539,16 @@ def run_suite(shots_dir: Path | None = None):
             page.goto(f"{base}/#/inbox", wait_until="networkidle")
             page.get_by_role("button", name="导入").click()
             drawer.get_by_role("tab", name="微信采集").click()
-            drawer.get_by_role("button", name="查看近期归档").click()
-            log = drawer.locator(".next-inbox-log")
-            expect(log).to_contain_text("2026-12-11_0930_wechat_raw.md")
+            log = drawer.locator(".next-inbox-log")  # run + archive merged into one row, loaded without a manual click
+            expect(log).to_have_count(1)
+            expect(log).to_contain_text("成功")
+            expect(log).to_contain_text("未分析")
+            expect(log.get_by_text("文件：2026-12-11_0930_wechat_raw.md")).to_be_hidden()
             log.get_by_role("button", name="查看分析结果").click()
             expect(log.get_by_text("C:/fixture/wechat", exact=False)).to_be_hidden()
             log.get_by_text("详情", exact=True).click()
             expect(log.get_by_text("C:/fixture/wechat", exact=False)).to_be_visible()
+            expect(log.get_by_text("文件：2026-12-11_0930_wechat_raw.md")).to_be_visible()
             log.get_by_role("button", name="分析", exact=True).click()
             preview = drawer.get_by_label("确认发送范围")
             expect(preview).to_contain_text("示例群")
@@ -557,12 +566,51 @@ def run_suite(shots_dir: Path | None = None):
             stub.analysis_finished = True
             page.get_by_role("button", name="导入").click()
             drawer.get_by_role("tab", name="微信采集").click()
-            drawer.get_by_role("button", name="查看近期归档").click()
             drawer.locator(".next-inbox-log").get_by_role("button", name="分析", exact=True).click()
             drawer.get_by_label("确认发送范围").get_by_role("button", name="确认分析").click()
             expect(drawer.get_by_text("分析完成，没有发现可纳管的提案。")).to_be_visible()
             assert page.evaluate("() => sessionStorage.getItem('workbench-wechat-analysis')") is None
             stub.analysis_finished = False
+
+            # Merged list (run + archive on one row; run-only and archive-only rows too) and auto-follow into the viewport
+            page.evaluate("() => sessionStorage.clear()")
+            stub.extra_logs = [{"filename": "2026-12-10_0800_wechat_raw.md", "md_path": "C:/fixture/wechat/2026-12-10_0800_wechat_raw.md",
+                                "mtime": "2026-12-10 08:01", "window": {"start": "2026-12-09T08:00:00", "end": "2026-12-10T08:00:00", "hours": 24},
+                                "messages": 5, "chats_count": 1, "analyzed": True}]
+            stub.runs = _runs(recent=[
+                _run("run-dddddddddddddddddddddddddddddddd", "success", "brief"),
+                _run("run-ffffffffffffffffffffffffffffffff", "failed", "history",
+                     [{"stage": "history", "state": "failed", "error_detail": "读取示例群历史消息超时"}],
+                     started_at="2026-12-09T09:29:00", finished_at="2026-12-09T09:30:00", outcomes=None)])
+            page.emulate_media(reduced_motion="reduce")
+            page.set_viewport_size({"width": 1280, "height": 900})
+            page.reload(wait_until="networkidle")
+            page.get_by_role("button", name="导入").click()
+            drawer.get_by_role("tab", name="微信采集").click()
+            rows = drawer.locator(".next-inbox-log")
+            expect(rows).to_have_count(3)
+            expect(rows.nth(0)).to_contain_text("2026-12-11 09:30")
+            expect(rows.nth(0)).to_contain_text("成功")
+            expect(rows.nth(1)).to_contain_text("2026-12-10 08:00")
+            expect(rows.nth(1)).to_contain_text("已分析")
+            expect(rows.nth(2)).to_contain_text("失败")
+            expect(rows.nth(2)).to_contain_text("读取示例群历史消息超时")
+            expect(drawer.get_by_role("button", name="分析", exact=True)).to_have_count(2)
+            if shots_dir:
+                page.screenshot(path=str(shots_dir / "drawer-wechat-merged-1280.png"))
+            page.set_viewport_size({"width": 1280, "height": 520})
+            body = drawer.locator(".next-drawer-body")
+            body.evaluate("el => { el.scrollTop = el.scrollHeight; }")
+            rows.nth(1).get_by_role("button", name="分析", exact=True).click()
+            expect(drawer.get_by_label("确认发送范围")).to_be_visible()
+            page.wait_for_function("""() => {
+                const panel = document.querySelector('[aria-label="确认发送范围"]').getBoundingClientRect();
+                const view = document.querySelector('.next-drawer-body').getBoundingClientRect();
+                return panel.top >= view.top - 1 && panel.bottom <= view.bottom + 1;
+            }""", timeout=3000)
+            drawer.get_by_label("确认发送范围").get_by_role("button", name="取消").click()
+            stub.extra_logs = []
+            page.emulate_media(reduced_motion="no-preference")
 
             # Mobile: queue and drawer fill the width without horizontal scroll
             page.keyboard.press("Escape")
