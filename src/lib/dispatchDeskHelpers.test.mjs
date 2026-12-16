@@ -4,6 +4,7 @@ import {
   disabledSendReason,
   filterDispatchedWorkspaces,
   groupWorkspaces,
+  groupTimeline,
   isDuplicateAssignmentPrompt,
   orderRuns,
 } from "./dispatchDeskHelpers.ts";
@@ -104,4 +105,22 @@ test("mergeTimelineEvents coalesces adjacent stream chunks per turn without merg
   assert.equal(merged[2].text, "后续");
   assert.equal(merged[3].text, "下一轮");
   assert.equal(merged[4].text, "思考1思考2");
+});
+
+test("groupTimeline folds finished turns and keeps the running turn open", () => {
+  const events = [
+    { seq: 1, kind: "user_message", turn: 1, text: "做" },
+    { seq: 2, kind: "thinking", turn: 1, text: "想" },
+    { seq: 3, kind: "tool_call", turn: 1, tool: "Read", summary: "a.py" },
+    { seq: 4, kind: "tool_result", turn: 1, ok: true },
+    { seq: 5, kind: "message", turn: 1, text: "答" },
+    { seq: 6, kind: "turn_ended", turn: 1, ok: true },
+    { seq: 7, kind: "thinking", turn: 2, text: "再想" },
+  ];
+  const running = groupTimeline(events, true);
+  assert.deepEqual(running.map((item) => item.type), ["event", "process", "event", "event", "process"]);
+  assert.equal(running[1].settled, true);
+  assert.equal(running[1].events.length, 2);
+  assert.equal(running[4].settled, false);
+  assert.equal(groupTimeline(events, false)[4].settled, true);
 });

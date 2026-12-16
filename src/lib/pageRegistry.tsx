@@ -1,7 +1,7 @@
 import type { ComponentType, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import type { ActiveDrag, DragPayload } from "@/components/BoardDrag";
 import { Button } from "@/components/ui";
-import type { Category, Overview, Project, Setup } from "@/lib/model";
+import type { Agent, Category, Overview, Project, Setup } from "@/lib/model";
 import type { Overlay } from "@/lib/overlays";
 import {
   PAGE_SWITCH_ITEMS,
@@ -69,6 +69,8 @@ export interface CardPageProps {
 
 export interface DispatchPageProps {
   projects: Project[];
+  /** 助手目录（模型、推理强度选项），时间线「下一轮换模型」用。 */
+  agents?: Agent[];
   cardId: string;
   runId: string;
   open: (id?: string, runId?: string) => void;

@@ -448,7 +448,7 @@ export function App() {
       }
       case "dispatch": {
         const DispatchPage = resolvePageComponent("dispatch", pageVersions, LegacyDispatchPage);
-        return <DispatchPage projects={overview.projects} cardId={route.cardId || ""} runId={route.runId || ""}
+        return <DispatchPage projects={overview.projects} agents={overview.agent_catalog} cardId={route.cardId || ""} runId={route.runId || ""}
           open={openDesk} openCard={openCard} />;
       }
       case "settings": {

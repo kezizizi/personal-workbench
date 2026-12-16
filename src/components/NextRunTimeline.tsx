@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -8,29 +8,30 @@ import {
   FileEdit,
   FlaskConical,
   GitBranch,
-  MessageSquare,
   Play,
   RotateCcw,
   Send,
   Square,
-  User,
   Wrench,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { AgentEvent, AgentRun } from "@/lib/apiTypes";
+import { assistantQuotaText } from "@/lib/assistantQuota";
 import {
   disabledSendReason,
+  groupTimeline,
   isDuplicateAssignmentPrompt,
   mergeTimelineEvents,
   runStateLabels,
   stepLabels,
   type PendingRunAction,
 } from "@/lib/dispatchDeskHelpers";
-import type { Project } from "@/lib/model";
+import type { Agent, Project } from "@/lib/model";
+import { hasAssistantStatus, useAssistantStatus } from "./AssistantAccounts";
 import { matchAssistantIcon } from "./NextBoardStatus";
 import { NextMarkdown } from "./NextOverlays";
 import { Notice, useAction } from "./shared";
-import { NextButton, NextDisabledReason, NextDisclosure } from "./next-ui";
+import { NextButton, NextDisabledReason, NextDisclosure, NextSelect } from "./next-ui";
 
 const fileActions: Record<string, string> = {
   write: "新建/覆盖",
@@ -103,6 +104,64 @@ function EventRow({
         <span className="next-dispatch-event-label">{label}</span>
         {children}
       </div>
+    </li>
+  );
+}
+
+/** 对话气泡：用户的话靠右，助手的回答靠左；思考、工具、系统事件不走这里。 */
+function BubbleRow({
+  side,
+  label,
+  event,
+  children,
+}: {
+  side: "user" | "assistant";
+  label: string;
+  event: AgentEvent;
+  children: ReactNode;
+}) {
+  return (
+    <li data-kind={event.kind} data-side={side} className={`next-dispatch-bubble-row is-${side}`}>
+      <div className="next-dispatch-bubble">
+        <span className="next-dispatch-bubble-label">{label}</span>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+/** 一轮里的思考与工具调用：已结束的一轮默认折叠成一块，运行中的当前一轮保持展开，用户点开合后以用户为准。 */
+function ProcessGroup({
+  events,
+  settled,
+  openRun,
+  card,
+}: {
+  events: AgentEvent[];
+  settled: boolean;
+  openRun?: (runId: string) => void;
+  card?: Project;
+}) {
+  const [manual, setManual] = useState<boolean | null>(null);
+  const open = manual ?? !settled;
+  return (
+    <li data-kind="process" className="next-dispatch-process">
+      <NextDisclosure
+        compact
+        className="next-dispatch-process-details"
+        open={open}
+        // 只记用户亲手点的：DOM 状态与受控值不一致才是用户操作；程序因轮次结束改 open 属性时两者一致。
+        onToggle={(event) => {
+          if (event.currentTarget.open !== open) setManual(event.currentTarget.open);
+        }}
+        title={`思考与工具调用 · ${events.length} 步`}
+      >
+        <ol className="next-dispatch-process-list">
+          {events.map((event) => (
+            <NextEventItem key={event.seq} event={event} openRun={openRun} card={card} />
+          ))}
+        </ol>
+      </NextDisclosure>
     </li>
   );
 }
@@ -186,16 +245,10 @@ function NextEventItem({
       );
     case "user_message":
       return (
-        <EventRow
+        <BubbleRow
           event={event}
-          icon={<User size={size} />}
-          label={
-            event.prompt
-              ? "派单提示词"
-              : event.queued
-                ? "你追加的话 · 排队中"
-                : "你"
-          }
+          side="user"
+          label={event.prompt ? "派单提示词" : event.queued ? "你追加的话 · 排队中" : "你"}
         >
           {event.prompt ? (
             <ToggleDetails
@@ -208,7 +261,7 @@ function NextEventItem({
           ) : (
             <p className="next-dispatch-event-text">{event.text}</p>
           )}
-        </EventRow>
+        </BubbleRow>
       );
     case "thinking": {
       const preview = (event.text || "").trim().slice(0, 48);
@@ -228,11 +281,11 @@ function NextEventItem({
     }
     case "message":
       return (
-        <EventRow event={event} icon={<MessageSquare size={size} />} label="助手">
+        <BubbleRow event={event} side="assistant" label="助手">
           <div className="next-dispatch-event-md">
             <NextMarkdown content={event.text ?? ""} />
           </div>
-        </EventRow>
+        </BubbleRow>
       );
     case "tool_call":
       return event.summary || event.tool ? (
@@ -364,6 +417,7 @@ function NextEventItem({
 export function NextRunTimeline({
   run,
   card,
+  agents,
   archive,
   events,
   reload,
@@ -372,6 +426,7 @@ export function NextRunTimeline({
 }: {
   run: AgentRun;
   card?: Project;
+  agents?: Agent[];
   archive: boolean;
   events: AgentEvent[];
   reload: () => Promise<void>;
@@ -381,13 +436,14 @@ export function NextRunTimeline({
   const [draft, setDraft] = useState("");
   const [pendingAction, setPendingAction] = useState<PendingRunAction>(null);
   const action = useAction();
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  // 打开即在底部；用户往上翻看就不再跟随，回到底部附近后继续跟随。
+  const followTail = useRef(true);
+  const composing = useRef(false);
   const sendReasonId = useId();
   const busyReasonId = useId();
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [events.length]);
+  const modelReasonId = useId();
+  const [pick, setPick] = useState<{ model?: string; effort?: string }>({});
 
   const stateLabel = runStateLabels[run.state] || "状态未知";
   const canResume =
@@ -402,6 +458,42 @@ export function NextRunTimeline({
   const visibleEvents = mergeTimelineEvents(
     events.filter((event) => !isDuplicateAssignmentPrompt(run, event)),
   );
+  const items = groupTimeline(visibleEvents, run.state === "running" || run.state === "queued");
+  const lastEvent = visibleEvents[visibleEvents.length - 1];
+  const settledGroups = items.filter((item) => item.type === "process" && item.settled).length;
+  const followKey = `${visibleEvents.length}|${lastEvent?.seq}|${(lastEvent?.text || "").length}|${settledGroups}|${run.state}`;
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list && followTail.current) list.scrollTop = list.scrollHeight;
+  }, [followKey]);
+
+  const onListScroll = () => {
+    const list = listRef.current;
+    if (list) followTail.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  };
+
+  // 模型、推理强度与额度：数据取法与派单面板一致（/api/assistant-accounts + 助手目录）。
+  const catalog = agents?.find((item) => item.name === run.agent);
+  const provider = hasAssistantStatus(run.agent);
+  const { statuses, loading: statusLoading } = useAssistantStatus([run.agent]);
+  const status = statuses[run.agent];
+  const model = pick.model ?? run.model ?? "";
+  const effort = pick.effort ?? run.effort ?? "";
+  const providerModels = Object.keys(status?.models || {});
+  const modelChoices = provider && providerModels.length ? providerModels : catalog?.models || [];
+  const effortChoices = provider
+    ? status?.models?.[model] || []
+    : catalog?.model_efforts?.[model] ?? catalog?.efforts ?? [];
+  const switchReason = !catalog
+    ? "读不到助手目录，暂时不能换模型"
+    : catalog.structured_model_supported !== true
+      ? `${run.agent} 暂不支持在运行中换模型，下一轮沿用当前设置`
+      : "";
+  const nextOptions = {
+    ...(pick.model !== undefined && pick.model !== (run.model ?? "") ? { model: pick.model } : {}),
+    ...(pick.effort !== undefined && pick.effort !== (run.effort ?? "") ? { effort: pick.effort } : {}),
+  };
 
   const runAction = (kind: Exclude<PendingRunAction, null>, task: () => Promise<void>) => {
     setPendingAction(kind);
@@ -418,10 +510,20 @@ export function NextRunTimeline({
     runAction("send", async () => {
       const text = draft.trim();
       if (!text) return;
-      await api.messageRun(run.id, text);
+      await api.messageRun(run.id, text, nextOptions);
       setDraft("");
+      setPick({});
+      followTail.current = true;
       await reload();
     });
+
+  const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    // 输入法选词时的回车不能发送（isComposing / keyCode 229 / 组合事件标记，三道都看）。
+    if (event.nativeEvent.isComposing || event.keyCode === 229 || composing.current) return;
+    event.preventDefault();
+    if (!sendDisabled) void send();
+  };
 
   return (
     <section
@@ -494,7 +596,9 @@ export function NextRunTimeline({
               aria-describedby={action.busy ? busyReasonId : undefined}
               onClick={() =>
                 runAction("resume", async () => {
-                  await api.resumeRun(run.id);
+                  await api.resumeRun(run.id, "", nextOptions);
+                  setPick({});
+                  followTail.current = true;
                   await reload();
                 })
               }
@@ -574,18 +678,30 @@ export function NextRunTimeline({
       {action.error && <Notice error>{action.error}</Notice>}
 
       <ol
+        ref={listRef}
+        tabIndex={0}
         data-feature="DISPATCH-05.05"
         aria-label="事件时间线"
         className="next-dispatch-events"
+        onScroll={onListScroll}
       >
-        {visibleEvents.map((event) => (
-          <NextEventItem key={event.seq} event={event} openRun={openRun} card={card} />
-        ))}
+        {items.map((item) =>
+          item.type === "process" ? (
+            <ProcessGroup
+              key={`p${item.key}`}
+              events={item.events}
+              settled={item.settled}
+              openRun={openRun}
+              card={card}
+            />
+          ) : (
+            <NextEventItem key={item.event.seq} event={item.event} openRun={openRun} card={card} />
+          ),
+        )}
         {!events.length && (
           <li className="py-3 text-sm text-ink-muted">等待助手的第一条事件…</li>
         )}
       </ol>
-      <div ref={endRef} aria-hidden="true" />
 
       <form
         data-feature="DISPATCH-05.06"
@@ -605,12 +721,68 @@ export function NextRunTimeline({
             有 {run.pending_count} 句话在排队，当前一轮结束后送达。
           </p>
         )}
+        <div className="next-dispatch-model-bar" aria-label="本次运行的模型与额度">
+          <p className="next-dispatch-model-info">
+            <span>{run.agent}</span>
+            <span>模型 {run.model || "助手默认"}</span>
+            <span>强度 {run.effort || "默认"}</span>
+            {provider && <span data-testid="run-quota">{assistantQuotaText(status, statusLoading)}</span>}
+          </p>
+          <div className="next-dispatch-model-switch">
+            <NextSelect
+              variant="field"
+              aria-label="下一轮模型"
+              aria-describedby={switchReason ? modelReasonId : undefined}
+              value={model}
+              disabled={!!switchReason || action.busy}
+              onChange={(event) => setPick({ model: event.target.value, effort: "" })}
+            >
+              <option value="">助手默认模型</option>
+              {model && !modelChoices.includes(model) && <option value={model}>{model}</option>}
+              {modelChoices.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </NextSelect>
+            {(effortChoices.length > 0 || !!effort) && (
+              <NextSelect
+                variant="field"
+                aria-label="下一轮推理强度"
+                aria-describedby={switchReason ? modelReasonId : undefined}
+                value={effort}
+                disabled={!!switchReason || action.busy}
+                onChange={(event) => setPick({ ...pick, effort: event.target.value })}
+              >
+                <option value="">默认强度</option>
+                {effort && !effortChoices.includes(effort) && <option value={effort}>{effort}</option>}
+                {effortChoices.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </NextSelect>
+            )}
+          </div>
+          {switchReason ? (
+            <NextDisabledReason id={modelReasonId}>{switchReason}</NextDisabledReason>
+          ) : (
+            <p className="next-dispatch-pending-note">换了之后从下一轮开始生效，当前这一轮不受影响。</p>
+          )}
+        </div>
         <textarea
           rows={2}
           aria-label="追加一句话"
           className="next-dispatch-textarea"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={onComposerKeyDown}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
           placeholder={
             run.state === "running"
               ? run.awaiting_answer
@@ -620,6 +792,7 @@ export function NextRunTimeline({
           }
         />
         <div className="next-dispatch-composer-footer">
+          <span className="next-dispatch-pending-note">Enter 发送，Shift+Enter 换行</span>
           {sendDisabled && (
             <NextDisabledReason id={sendReasonId}>
               {sendReason}

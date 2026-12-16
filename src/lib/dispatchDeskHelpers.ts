@@ -126,3 +126,44 @@ export function stepLabels(card: Pick<Project, "action_graph"> | undefined, ids:
   const nodes = card?.action_graph?.nodes || [];
   return ids.map((id) => ({ id, label: nodes.find((node) => node.id === id)?.text?.trim() || "已删除的步骤" }));
 }
+
+/** 对话式时间线：事件原样保留，或把连续的「思考 / 工具调用」收成一组过程。 */
+export type TimelineItem =
+  | { type: "event"; event: AgentEvent }
+  | { type: "process"; key: number; events: AgentEvent[]; settled: boolean };
+
+const processKinds = new Set(["thinking", "tool_call", "tool_result", "file_change", "test"]);
+
+function showsInTimeline(event: AgentEvent): boolean {
+  if (event.kind === "tool_result") return event.ok === false;
+  if (event.kind === "tool_call") return Boolean(event.summary || event.tool);
+  return true;
+}
+
+/**
+ * 把连续的思考、工具调用、改文件、测试事件收成一组。一组「已结束」：运行不在进行中，
+ * 或这一轮已经有 turn_ended。运行中的当前一轮保持未结束（界面展开），最终回答、提问、系统事件不进组。
+ */
+export function groupTimeline(events: AgentEvent[], runActive: boolean): TimelineItem[] {
+  const endedTurns = new Set(events.filter((event) => event.kind === "turn_ended").map((event) => event.turn));
+  const items: TimelineItem[] = [];
+  for (const event of events) {
+    if (!processKinds.has(event.kind)) {
+      items.push({ type: "event", event });
+      continue;
+    }
+    if (!showsInTimeline(event)) continue;
+    const last = items[items.length - 1];
+    if (last?.type === "process" && last.events[0].turn === event.turn) {
+      last.events.push(event);
+      continue;
+    }
+    items.push({
+      type: "process",
+      key: event.seq,
+      events: [event],
+      settled: !runActive || endedTurns.has(event.turn),
+    });
+  }
+  return items;
+}

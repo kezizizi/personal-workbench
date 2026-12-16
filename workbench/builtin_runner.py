@@ -913,8 +913,25 @@ class BuiltinRunner:
             raise RunError(f"无法结束助手进程：{exc}") from exc
         return self.get(run_id)
 
-    def send(self, run_id: str, text: str) -> Dict[str, Any]:
-        """追加一句话：Claude 可立即接收，其他助手排到本轮结束；已结束则接着恢复。"""
+    def _apply_options(self, run: Dict[str, Any], model: Optional[str], effort: Optional[str]) -> None:
+        """「下一轮换模型 / 推理强度」（调用方持有 self.lock）：None 表示不改，空串表示回到助手默认。
+
+        只写进运行记录，下一轮 _begin_turn 读取；正在进行的这一轮不受影响。"""
+        if model is None and effort is None:
+            return
+        new_model = run.get("model") or "" if model is None else str(model).strip()
+        new_effort = run.get("effort") or "" if effort is None else str(effort).strip()
+        if len(new_model) > 100 or len(new_effort) > 32 or any(ord(c) < 32 for c in new_model + new_effort):
+            raise RunError("模型或推理强度不是可读文字")
+        if run["agent"] == "DeepSeek" and (new_model != (run.get("model") or "") or new_effort != (run.get("effort") or "")):
+            raise RunError("DeepSeek 内置执行器使用 headless profile 的模型设置，不能在这里换")
+        run["model"], run["effort"] = new_model, new_effort
+        self.store.save_run(run)
+
+    def send(self, run_id: str, text: str, model: Optional[str] = None, effort: Optional[str] = None) -> Dict[str, Any]:
+        """追加一句话：Claude 可立即接收，其他助手排到本轮结束；已结束则接着恢复。
+
+        可带 model / effort，作为之后各轮使用的模型与推理强度。"""
         if not isinstance(text, str) or not text.strip():
             raise RunError("请输入要追加的话")
         text = text.strip()
@@ -924,6 +941,9 @@ class BuiltinRunner:
             self._check_open()
             run = self.store.get_run(run_id)
             live = self._live.get(run_id)
+            if run["state"] == STATE_QUEUED:
+                raise RunError("这次运行还在排队，开始后再追加，或先取消排队")
+            self._apply_options(run, model, effort)
             if run["state"] == "running" and live is not None:
                 run["awaiting_answer"] = False
                 run.pop("open_question", None)
@@ -945,12 +965,14 @@ class BuiltinRunner:
                 raise RunError("这次运行当前不能追加")
             return self.get(run_id)
 
-    def resume(self, run_id: str, text: str = "") -> Dict[str, Any]:
+    def resume(self, run_id: str, text: str = "", model: Optional[str] = None,
+               effort: Optional[str] = None) -> Dict[str, Any]:
         with self.lock:
             self._check_open()
             run = self.store.get_run(run_id)
             if run["state"] not in SETTLED_STATES or run_id in self._live:
                 raise RunError("只有已结束或被中断的运行可以恢复")
+            self._apply_options(run, model, effort)
             if not run.get("native_session_id") and not run["turn_index"]:
                 self._admit(run, run["prompt"], resume=False)  # 排队时被取消、从没启动过：按原提示词重新开始
             else:

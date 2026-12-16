@@ -19,6 +19,7 @@ import {
   type DispatchDraft,
 } from "@/lib/dispatchDrafts";
 import { useAction } from "./shared";
+import { assistantQuotaText } from "@/lib/assistantQuota";
 import { hasAssistantStatus, useAssistantStatus } from "./AssistantAccounts";
 import { matchAssistantIcon } from "./NextBoardStatus";
 import { NextDispatchSkillField } from "./NextDispatchSkillField";
@@ -816,27 +817,7 @@ export function NextDispatchPanel({
                   {hasAssistantStatus(target.name) && (
                     <div className="next-dp-quota-line">
                       <span className="next-dp-quota-text">
-                        {statusLoading && !status
-                          ? "正在核实额度…"
-                          : status?.quota.length
-                            ? status.quota
-                                .map(
-                                  (quota) =>
-                                    `${quota.label} · 剩余 ${Math.round(quota.remaining)}%`,
-                                )
-                                .join(" · ")
-                            : status?.endpoint
-                              ? [
-                                  `${status.endpoint.label}${status.endpoint.model ? ` · ${status.endpoint.model}` : ""}`,
-                                  status.endpoint.balance.available
-                                    ? status.endpoint.balance.lines
-                                        .map((line) => `${line.label} ${line.unit ? `${line.unit} ` : ""}${Number.isInteger(line.amount) ? line.amount : line.amount.toFixed(2)}`)
-                                        .join(" · ")
-                                    : `余额未知${status.endpoint.balance.error ? `（${status.endpoint.balance.error}）` : ""}`,
-                                ].join(" · ")
-                              : status?.error
-                                ? status.error
-                                : "额度未接入"}
+                        {assistantQuotaText(status, statusLoading)}
                       </span>
                       {target.name === "DeepSeek" && (
                         <a className="next-dp-quota-action" href="#/settings/models">

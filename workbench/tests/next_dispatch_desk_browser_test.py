@@ -252,6 +252,76 @@ def run_suite():
             expect(timeline.get_by_role("list", name="事件时间线")).to_contain_text("继续补充一条消息")
             expect(timeline.get_by_text("已完成", exact=True)).to_be_visible()
 
+            events_list = timeline.get_by_role("list", name="事件时间线")
+
+            # #162: 对话气泡，用户在右、助手在左
+            user_bubble = events_list.locator('li[data-kind="user_message"][data-side="user"] .next-dispatch-bubble').last
+            assistant_bubble = events_list.locator('li[data-kind="message"][data-side="assistant"] .next-dispatch-bubble').last
+            expect(user_bubble).to_contain_text("继续补充一条消息")
+            list_box = events_list.bounding_box()
+            user_box, assistant_box = user_bubble.bounding_box(), assistant_bubble.bounding_box()
+            assert user_box and assistant_box and list_box
+            assert user_box["x"] + user_box["width"] > list_box["x"] + list_box["width"] - 40, "用户气泡应靠右"
+            assert assistant_box["x"] < list_box["x"] + 40, "助手气泡应靠左"
+            assert user_box["x"] > assistant_box["x"], "用户气泡应比助手气泡更靠右"
+
+            # #162: 回车发送；Shift+Enter 换行；输入法组合中回车不发送
+            box = send_form.get_by_label("追加一句话")
+            box.fill("第一行")
+            box.press("Shift+Enter")
+            box.type("第二行")
+            assert box.input_value() == "第一行" + chr(10) + "第二行", "Shift+Enter 应换行"
+            expect(events_list).not_to_contain_text("第二行")
+            box.fill("输入法选词中")
+            box.evaluate("el => el.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', isComposing: true, bubbles: true, cancelable: true}))")
+            box.evaluate("el => el.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', keyCode: 229, bubbles: true, cancelable: true}))")
+            page.wait_for_timeout(400)
+            assert box.input_value() == "输入法选词中", "输入法组合中的回车不能发送"
+            expect(events_list).not_to_contain_text("输入法选词中")
+            box.fill("回车直接发送")
+            box.press("Enter")
+            expect(events_list).to_contain_text("回车直接发送")
+            expect(box).to_have_value("")
+            expect(timeline.get_by_text("已完成", exact=True)).to_be_visible()
+
+            # #162: 结束的一轮把思考与工具调用折叠成一块，点开可看；最终回答不折叠
+            groups = events_list.locator('li[data-kind="process"]')
+            expect(groups.first).to_be_visible()
+            for index in range(groups.count()):
+                assert groups.nth(index).locator("details").first.evaluate("el => el.open") is False, "结束的一轮必须默认折叠"
+            expect(groups.first).to_contain_text("思考与工具调用 · ")
+            expect(events_list.locator('li[data-kind="tool_call"]').first).to_be_hidden()
+            expect(events_list.locator('li[data-kind="message"]').first).to_be_visible()
+            for index in range(groups.count()):
+                groups.nth(index).locator("> details > summary").click()
+            expect(events_list.locator('li[data-kind="tool_call"]').first).to_be_visible()
+            for index in range(groups.count()):
+                groups.nth(index).locator("> details > summary").click()
+            expect(events_list.locator('li[data-kind="tool_call"]').first).to_be_hidden()
+
+            # #162: 模型、强度与额度显示；下一轮换模型走 message 的可选字段
+            expect(timeline.locator(".next-dispatch-model-info")).to_contain_text("模型 助手默认")
+            model_select = timeline.get_by_label("下一轮模型")
+            expect(model_select).to_be_enabled()
+            model_select.select_option("sonnet")
+            box.fill("换成 sonnet 接着做")
+            box.press("Enter")
+            expect(timeline.locator(".next-dispatch-model-info")).to_contain_text("模型 sonnet")
+            expect(timeline.get_by_text("已完成", exact=True)).to_be_visible()
+
+            # #162: 重新打开运行直接落在最底部，最后一条在可见范围内
+            page.goto(f"{base}/#/dispatch/CARD-ND-ACTIVE/{active_run['id']}", wait_until="networkidle")
+            page.reload(wait_until="networkidle")
+            events_list = desk_root.get_by_role("region", name="Claude 运行时间线").get_by_role("list", name="事件时间线")
+            expect(events_list.locator("> li").last).to_be_visible()
+            page.wait_for_timeout(300)
+            gap = events_list.evaluate("el => el.scrollHeight - el.scrollTop - el.clientHeight")
+            assert gap < 4, f"打开运行后应滚到最底部，距离底部 {gap}px"
+            last_box = events_list.locator("> li").last.bounding_box()
+            list_box = events_list.bounding_box()
+            assert last_box and list_box and last_box["y"] + last_box["height"] <= list_box["y"] + list_box["height"] + 1
+            timeline = desk_root.get_by_role("region", name="Claude 运行时间线")
+
             # After done, "再来一轮" (or "继续" after interrupt) is visible; "中断" is hidden
             expect(timeline.locator('[data-feature="DISPATCH-05.04"]', has_text="中断")).to_have_count(0)
             expect(timeline.locator('[data-feature="DISPATCH-05.04"]', has_text="再来一轮")).to_be_visible()

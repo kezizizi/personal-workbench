@@ -43,7 +43,7 @@
 - 新版：`src/components/NextDispatchDesk.tsx`（派单台）、`src/components/NextDispatchPanel.tsx`、`src/components/NextDispatchHistory.tsx`、`src/components/NextDispatchSkillField.tsx`、`src/components/NextRunTimeline.tsx`
 - 旧版：`src/components/Dispatch.tsx`、`src/components/DispatchDesk.tsx`、`src/components/DispatchHistory.tsx`、`src/components/DispatchCopilot.tsx`、`src/components/DispatchPreferences.tsx`、`src/components/DispatchSkillField.tsx`
 - 样式：`src/styles/next-dispatch.css`、`src/styles/next-dispatch-panel.css`
-- 相关 lib/hook：`src/hooks/useRuns.ts`、`src/lib/dispatchDeskHelpers.ts`、`src/lib/dispatchDrafts.ts`、`src/lib/runNotice.ts`
+- 相关 lib/hook：`src/hooks/useRuns.ts`、`src/lib/dispatchDeskHelpers.ts`、`src/lib/assistantQuota.ts`、`src/lib/dispatchDrafts.ts`、`src/lib/runNotice.ts`
 - 后端：`workbench/dispatch_routes.py`、`workbench/card_dispatch_routes.py`、`workbench/run_routes.py`、`workbench/builtin_runner.py`、`workbench/orca_dispatch.py`、`workbench/dispatch_brief.py`、`workbench/dispatch_prompt.py`、`workbench/dispatch_history.py`、`workbench/dispatch_preferences.py`、`workbench/dispatch_copilot.py`
 - 测试：`src/lib/dispatchDeskHelpers.test.mjs`、`workbench/tests/next_dispatch_desk_browser_test.py`、`workbench/tests/next_dispatch_panel_browser_test.py`、`workbench/tests/dispatch_wiring_browser_test.py`、`workbench/tests/builtin_runner_test.py`、`workbench/tests/orca_dispatch_test.py`、`workbench/tests/dispatch_preferences_test.py`
 - 决定文档：`docs/ux/pages/dispatch.md`、`docs/api-dispatch-v2.md`
