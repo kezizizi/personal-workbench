@@ -262,9 +262,11 @@ def resolve_agent_options(agent, model=None, effort=None, *, structured=False):
 
 
 def next_turn_options(run, model=None, effort=None):
-    """运行中途换模型 / 推理强度：None 保持原值，空串回到助手默认。返回 (model, effort)，不合法抛 ValueError。
+    """运行中途换模型 / 推理强度：None 保持原值，空串回到助手默认。都没给返回 None，否则返回 (model, effort)，不合法抛 ValueError。
 
     和启动时一样不对照目录清单（订阅账号的可用模型以助手自己报告为准），只拦不可读文字与不支持换模型的助手。"""
+    if model is None and effort is None:
+        return None
     new_model = str(run.get("model") or "" if model is None else model).strip()
     new_effort = str(run.get("effort") or "" if effort is None else effort).strip()
     if len(new_model) > 100 or len(new_effort) > 32 or any(ord(char) < 32 for char in new_model + new_effort):

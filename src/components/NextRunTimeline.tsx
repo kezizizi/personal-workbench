@@ -496,7 +496,9 @@ export function NextRunTimeline({
     ? "读不到助手目录，暂时不能换模型"
     : catalog.structured_model_supported !== true
       ? `${run.agent} 暂不支持在运行中换模型，下一轮沿用当前设置`
-      : "";
+      : run.state === "running" || run.state === "queued"
+        ? "当前一轮结束后可换模型和推理强度"
+        : "";
   const nextOptions = {
     ...(pick.model !== undefined && pick.model !== (run.model ?? "") ? { model: pick.model } : {}),
     ...(pick.effort !== undefined && pick.effort !== (run.effort ?? "") ? { effort: pick.effort } : {}),
