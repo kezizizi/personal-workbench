@@ -440,6 +440,7 @@ export function NextRunTimeline({
   // 打开即在底部；用户往上翻看就不再跟随，回到底部附近后继续跟随。
   const followTail = useRef(true);
   const composing = useRef(false);
+  const opened = useRef(false);
   const sendReasonId = useId();
   const busyReasonId = useId();
   const modelReasonId = useId();
@@ -465,7 +466,13 @@ export function NextRunTimeline({
 
   useLayoutEffect(() => {
     const list = listRef.current;
-    if (list && followTail.current) list.scrollTop = list.scrollHeight;
+    if (!list) return;
+    if (followTail.current) list.scrollTop = list.scrollHeight;
+    // 打开运行时（事件第一次到齐）也把列表底部带进页面可视区，手机上页面本身需要往下滚；之后的新事件不再动页面。
+    if (!opened.current && events.length) {
+      opened.current = true;
+      list.scrollIntoView?.({ block: "nearest" });
+    }
   }, [followKey]);
 
   const onListScroll = () => {
@@ -482,9 +489,9 @@ export function NextRunTimeline({
   const effort = pick.effort ?? run.effort ?? "";
   const providerModels = Object.keys(status?.models || {});
   const modelChoices = provider && providerModels.length ? providerModels : catalog?.models || [];
-  const effortChoices = provider
-    ? status?.models?.[model] || []
-    : catalog?.model_efforts?.[model] ?? catalog?.efforts ?? [];
+  const effortsFor = (name: string) =>
+    provider ? status?.models?.[name] || [] : catalog?.model_efforts?.[name] ?? catalog?.efforts ?? [];
+  const effortChoices = effortsFor(model);
   const switchReason = !catalog
     ? "读不到助手目录，暂时不能换模型"
     : catalog.structured_model_supported !== true
@@ -731,11 +738,16 @@ export function NextRunTimeline({
           <div className="next-dispatch-model-switch">
             <NextSelect
               variant="field"
+              className="next-dispatch-model-select"
               aria-label="下一轮模型"
               aria-describedby={switchReason ? modelReasonId : undefined}
               value={model}
               disabled={!!switchReason || action.busy}
-              onChange={(event) => setPick({ model: event.target.value, effort: "" })}
+              onChange={(event) => {
+                // 换模型时保留当前强度；新模型不支持这档强度才清掉。
+                const next = event.target.value;
+                setPick({ model: next, effort: effortsFor(next).includes(effort) ? effort : "" });
+              }}
             >
               <option value="">助手默认模型</option>
               {model && !modelChoices.includes(model) && <option value={model}>{model}</option>}
@@ -748,6 +760,7 @@ export function NextRunTimeline({
             {(effortChoices.length > 0 || !!effort) && (
               <NextSelect
                 variant="field"
+                className="next-dispatch-model-select"
                 aria-label="下一轮推理强度"
                 aria-describedby={switchReason ? modelReasonId : undefined}
                 value={effort}

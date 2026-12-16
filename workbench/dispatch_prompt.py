@@ -8,6 +8,7 @@ from typing import (
     Dict,
     List,
     Optional,
+    Sequence,
     Tuple,
 )
 from action_graph import read_card_graph, select_scoped_subgraph
@@ -94,3 +95,16 @@ def dispatch_skill_lines(skills: List[Dict[str, str]]) -> str:
         f"- {skill['name']}" + (f"：{skill['description'][:160]}" if skill.get("description") else "")
         for skill in skills
     ) or "- 暂无自动匹配，可通过 / 选择本地 Skill"
+
+
+def assignment_prompt(card_name: str, lead_agent: str, instruction: str, step_ids: Sequence[str]) -> str:
+    """分工助手收到的提示词：来源、分工指令、范围与回报要求。工具授权由 MCP 配置带入，这里不含令牌。"""
+    steps = "、".join(step_ids) if step_ids else "（沿用本次派单的范围）"
+    return "\n".join([
+        f"【分工｜{card_name}】",
+        f"你是主导助手 {lead_agent} 在同一次派单里启动的分工助手。只做下面分工指令范围内的事，不要越界。",
+        f"分工指令：\n{instruction}",
+        f"相关步骤：{steps}",
+        "要求：用工作台工具登记进展、卡点和产物（都成为待核验条目）；你没有启动其他分工或结束派单的权限。"
+        "完成后在最终消息里写明结论、产物与卡点，主导助手会读取并核验。",
+    ])

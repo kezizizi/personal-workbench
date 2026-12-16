@@ -412,6 +412,8 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
+  /* 打开运行时把列表底部滚进页面可视区，不能停在手机底栏下面 */
+  scroll-margin-bottom: calc(var(--next-tabbar-height, 64px) + 16px);
 }
 
 .next-dispatch-event-row {
@@ -515,6 +517,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.next-dispatch-model-switch .next-dispatch-model-select {
+  flex: 1 1 9rem;
+  width: auto;
+  max-width: 16rem;
 }
 
 .next-dispatch-composer-footer > .next-dispatch-pending-note {

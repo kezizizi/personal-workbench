@@ -33,9 +33,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 import time
 
 import workbench_runtime
-from agent_catalog import agent_option_args, canonical_agent_name
+from agent_catalog import agent_option_args, canonical_agent_name, next_turn_options
 from agent_events import EventParser, SUPPORTED_AGENTS
 from agy_acp import AgyTurn
+from dispatch_prompt import assignment_prompt
 from config import LOGGER, TEST_MODE
 from dispatch_grants import GRANT_PLACEHOLDER, default_grants
 from wechat_diagnostics import redact_log
@@ -207,19 +208,6 @@ _ACTIVE: Optional["BuiltinRunner"] = None
 def active_runner() -> Optional["BuiltinRunner"]:
     """当前进程里的内置执行器；工作台工具（start_assignment 等）经它找到主导运行。"""
     return _ACTIVE
-
-
-def assignment_prompt(card_name: str, lead_agent: str, instruction: str, step_ids: Sequence[str]) -> str:
-    """分工助手收到的提示词：来源、分工指令、范围与回报要求。工具授权由 MCP 配置带入，这里不含令牌。"""
-    steps = "、".join(step_ids) if step_ids else "（沿用本次派单的范围）"
-    return "\n".join([
-        f"【分工｜{card_name}】",
-        f"你是主导助手 {lead_agent} 在同一次派单里启动的分工助手。只做下面分工指令范围内的事，不要越界。",
-        f"分工指令：\n{instruction}",
-        f"相关步骤：{steps}",
-        "要求：用工作台工具登记进展、卡点和产物（都成为待核验条目）；你没有启动其他分工或结束派单的权限。"
-        "完成后在最终消息里写明结论、产物与卡点，主导助手会读取并核验。",
-    ])
 
 
 def _stop_process(process: subprocess.Popen) -> None:
@@ -914,24 +902,17 @@ class BuiltinRunner:
         return self.get(run_id)
 
     def _apply_options(self, run: Dict[str, Any], model: Optional[str], effort: Optional[str]) -> None:
-        """「下一轮换模型 / 推理强度」（调用方持有 self.lock）：None 表示不改，空串表示回到助手默认。
-
-        只写进运行记录，下一轮 _begin_turn 读取；正在进行的这一轮不受影响。"""
-        if model is None and effort is None:
+        """「下一轮换模型 / 推理强度」（调用方持有 self.lock）：None 表示不改，空串回到助手默认；只影响之后各轮。"""
+        if (model is None and effort is None) or run["state"] == STATE_QUEUED:
             return
-        new_model = run.get("model") or "" if model is None else str(model).strip()
-        new_effort = run.get("effort") or "" if effort is None else str(effort).strip()
-        if len(new_model) > 100 or len(new_effort) > 32 or any(ord(c) < 32 for c in new_model + new_effort):
-            raise RunError("模型或推理强度不是可读文字")
-        if run["agent"] == "DeepSeek" and (new_model != (run.get("model") or "") or new_effort != (run.get("effort") or "")):
-            raise RunError("DeepSeek 内置执行器使用 headless profile 的模型设置，不能在这里换")
-        run["model"], run["effort"] = new_model, new_effort
+        try:
+            run["model"], run["effort"] = next_turn_options(run, model, effort)
+        except ValueError as exc:
+            raise RunError(str(exc)) from exc
         self.store.save_run(run)
 
     def send(self, run_id: str, text: str, model: Optional[str] = None, effort: Optional[str] = None) -> Dict[str, Any]:
-        """追加一句话：Claude 可立即接收，其他助手排到本轮结束；已结束则接着恢复。
-
-        可带 model / effort，作为之后各轮使用的模型与推理强度。"""
+        """追加一句话：Claude 可立即接收，其他助手排到本轮结束；已结束则接着恢复。model / effort 见 _apply_options。"""
         if not isinstance(text, str) or not text.strip():
             raise RunError("请输入要追加的话")
         text = text.strip()
@@ -941,8 +922,6 @@ class BuiltinRunner:
             self._check_open()
             run = self.store.get_run(run_id)
             live = self._live.get(run_id)
-            if run["state"] == STATE_QUEUED:
-                raise RunError("这次运行还在排队，开始后再追加，或先取消排队")
             self._apply_options(run, model, effort)
             if run["state"] == "running" and live is not None:
                 run["awaiting_answer"] = False
@@ -965,8 +944,7 @@ class BuiltinRunner:
                 raise RunError("这次运行当前不能追加")
             return self.get(run_id)
 
-    def resume(self, run_id: str, text: str = "", model: Optional[str] = None,
-               effort: Optional[str] = None) -> Dict[str, Any]:
+    def resume(self, run_id: str, text: str = "", model: Optional[str] = None, effort: Optional[str] = None) -> Dict[str, Any]:
         with self.lock:
             self._check_open()
             run = self.store.get_run(run_id)

@@ -141,29 +141,32 @@ function showsInTimeline(event: AgentEvent): boolean {
 }
 
 /**
- * 把连续的思考、工具调用、改文件、测试事件收成一组。一组「已结束」：运行不在进行中，
- * 或这一轮已经有 turn_ended。运行中的当前一轮保持未结束（界面展开），最终回答、提问、系统事件不进组。
+ * 把思考、工具调用、改文件、测试事件收成过程块。已结束的一轮：该轮在两个用户发言 / 轮次边界之间的全部过程事件
+ * 合成一块，放在第一条过程事件的位置（中间的助手回答留在块外）。运行中的当前一轮保持按时间顺序、只合并相邻事件。
+ * 一块「已结束」：运行不在进行中，或这一轮已经有 turn_ended。最终回答、提问、系统事件不进块。
  */
 export function groupTimeline(events: AgentEvent[], runActive: boolean): TimelineItem[] {
   const endedTurns = new Set(events.filter((event) => event.kind === "turn_ended").map((event) => event.turn));
   const items: TimelineItem[] = [];
+  let segment: (TimelineItem & { type: "process" }) | null = null;
+  let segmentTurn: number | undefined;
   for (const event of events) {
+    if (event.kind === "user_message" || event.kind === "turn_ended" || event.turn !== segmentTurn) segment = null;
+    segmentTurn = event.turn;
     if (!processKinds.has(event.kind)) {
       items.push({ type: "event", event });
       continue;
     }
     if (!showsInTimeline(event)) continue;
+    const settled = !runActive || endedTurns.has(event.turn);
     const last = items[items.length - 1];
-    if (last?.type === "process" && last.events[0].turn === event.turn) {
-      last.events.push(event);
+    const target = settled ? segment : last?.type === "process" && last === segment ? segment : null;
+    if (target) {
+      target.events.push(event);
       continue;
     }
-    items.push({
-      type: "process",
-      key: event.seq,
-      events: [event],
-      settled: !runActive || endedTurns.has(event.turn),
-    });
+    segment = { type: "process", key: event.seq, events: [event], settled };
+    items.push(segment);
   }
   return items;
 }

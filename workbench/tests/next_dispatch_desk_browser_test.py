@@ -289,6 +289,7 @@ def run_suite():
             expect(groups.first).to_be_visible()
             for index in range(groups.count()):
                 assert groups.nth(index).locator("details").first.evaluate("el => el.open") is False, "结束的一轮必须默认折叠"
+            expect(groups).to_have_count(1)  # 一轮只有一块过程，不被中间的回答切成几块
             expect(groups.first).to_contain_text("思考与工具调用 · ")
             expect(events_list.locator('li[data-kind="tool_call"]').first).to_be_hidden()
             expect(events_list.locator('li[data-kind="message"]').first).to_be_visible()
@@ -304,16 +305,20 @@ def run_suite():
             model_select = timeline.get_by_label("下一轮模型")
             expect(model_select).to_be_enabled()
             model_select.select_option("sonnet")
-            box.fill("换成 sonnet 接着做")
+            timeline.get_by_label("下一轮推理强度").select_option("high")
+            model_select.select_option("opus")
+            expect(timeline.get_by_label("下一轮推理强度")).to_have_value("high")  # 换模型保留仍有效的强度
+            box.fill("换成 opus 接着做")
             box.press("Enter")
-            expect(timeline.locator(".next-dispatch-model-info")).to_contain_text("模型 sonnet")
+            expect(timeline.locator(".next-dispatch-model-info")).to_contain_text("模型 opus")
+            expect(timeline.locator(".next-dispatch-model-info")).to_contain_text("强度 high")
             expect(timeline.get_by_text("已完成", exact=True)).to_be_visible()
 
             # #162: 重新打开运行直接落在最底部，最后一条在可见范围内
             page.goto(f"{base}/#/dispatch/CARD-ND-ACTIVE/{active_run['id']}", wait_until="networkidle")
             page.reload(wait_until="networkidle")
             events_list = desk_root.get_by_role("region", name="Claude 运行时间线").get_by_role("list", name="事件时间线")
-            expect(events_list.locator("> li").last).to_be_visible()
+            expect(events_list.locator("> li").last).to_be_in_viewport()
             page.wait_for_timeout(300)
             gap = events_list.evaluate("el => el.scrollHeight - el.scrollTop - el.clientHeight")
             assert gap < 4, f"打开运行后应滚到最底部，距离底部 {gap}px"
@@ -336,6 +341,8 @@ def run_suite():
             })["run"]
             page.goto(f"{base}/#/dispatch/CARD-ND-ACTIVE/{held_run['id']}", wait_until="networkidle")
             codex_timeline = desk_root.get_by_role("region", name="Codex 运行时间线")
+            expect(codex_timeline.get_by_test_id("run-quota")).to_be_visible()  # #162: Codex 显示额度行
+            expect(codex_timeline.get_by_test_id("run-quota")).not_to_be_empty()
             interrupt_btn = codex_timeline.locator('[data-feature="DISPATCH-05.04"]', has_text="中断")
             expect(interrupt_btn).to_be_visible()
             interrupt_btn.click()
@@ -356,6 +363,12 @@ def run_suite():
             # Mobile viewport 390x844: verify bottom tabbar does not cover send button
             page.set_viewport_size({"width": 390, "height": 844})
             page.goto(f"{base}/#/dispatch/CARD-ND-ACTIVE/{active_run['id']}", wait_until="networkidle")
+            page.reload(wait_until="networkidle")  # 整页重新打开这条运行
+            mobile_last = page.get_by_role("list", name="事件时间线").locator("> li").last
+            expect(mobile_last).to_be_in_viewport()  # #162: 手机上打开运行，最新一条也在可视区
+            mobile_last_box = mobile_last.bounding_box()
+            nav_top = page.locator(".next-region-nav").bounding_box()["y"]
+            assert mobile_last_box and mobile_last_box["y"] + mobile_last_box["height"] <= nav_top + 1, "最新一条不能被底栏遮住"
             mobile_send = page.locator('[data-feature="DISPATCH-05.06"]').get_by_role("button", name="发送")
             mobile_send.scroll_into_view_if_needed()
             send_box = mobile_send.bounding_box()
