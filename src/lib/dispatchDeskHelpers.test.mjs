@@ -87,3 +87,21 @@ test("stepLabels shows step text and keeps ids for the details fold", async () =
   ]);
   assert.deepEqual(stepLabels(undefined, ["s_1"]), [{ id: "s_1", label: "已删除的步骤" }]);
 });
+
+test("mergeTimelineEvents coalesces adjacent stream chunks per turn without merging across tools", async () => {
+  const { mergeTimelineEvents } = await import("./dispatchDeskHelpers.ts");
+  const merged = mergeTimelineEvents([
+    { seq: 1, turn: 1, kind: "message", text: "## 标题\n" },
+    { seq: 2, turn: 1, kind: "message", text: "- 第一条" },
+    { seq: 3, turn: 1, kind: "tool_call", tool: "read" },
+    { seq: 4, turn: 1, kind: "message", text: "后续" },
+    { seq: 5, turn: 2, kind: "message", text: "下一轮" },
+    { seq: 6, turn: 2, kind: "thinking", text: "思考1" },
+    { seq: 7, turn: 2, kind: "thinking", text: "思考2" },
+  ]);
+  assert.equal(merged.length, 5);
+  assert.equal(merged[0].text, "## 标题\n- 第一条");
+  assert.equal(merged[2].text, "后续");
+  assert.equal(merged[3].text, "下一轮");
+  assert.equal(merged[4].text, "思考1思考2");
+});

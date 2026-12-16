@@ -46,6 +46,10 @@ def _hidden():
     return {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
 
 
+class _CodexRPCError(RuntimeError):
+    """Error payload returned by codex app-server."""
+
+
 def _codex_status(command, env, cwd):
     with subprocess.Popen(
         [*command, "app-server"], env=env, cwd=cwd, stdin=subprocess.PIPE,
@@ -93,20 +97,35 @@ def _codex_status(command, env, cwd):
                 if message is None:
                     raise OSError("Codex app-server disconnected")
                 if message.get("id") == next_id:
+                    if message.get("error") is not None:
+                        err = message["error"]
+                        msg = err.get("message") if isinstance(err, dict) else str(err)
+                        raise _CodexRPCError(msg or "Codex RPC error")
                     result = message.get("result")
                     return result if isinstance(result, dict) else {}
 
         try:
             send("initialize", {"clientInfo": {"name": "personal_workbench", "version": "1.0"}})
             send("initialized", notify=True)
-            account = send("account/read", {"refreshToken": False}).get("account") or {}
-            identity = account.get("email") if account.get("type") == "chatgpt" else None
+            account = {}
+            identity = None
             models = {}
             known = False
             cursor = None
             quota = []
             failures = []
-            if account:
+            login_expired = False
+            try:
+                account = send("account/read", {"refreshToken": False}).get("account") or {}
+                identity = account.get("email") if account.get("type") == "chatgpt" else None
+            except _CodexRPCError as exc:
+                msg = str(exc)
+                if "revoked" in msg.lower() or "refresh token" in msg.lower() or "401" in msg:
+                    login_expired = True
+                    failures.append("Codex 登录已失效，请在设置重新登录")
+                else:
+                    failures.append(f"读取账号失败：{msg[:120]}")
+            try:
                 for _ in range(20):
                     page = send("model/list", {"limit": 100, "cursor": cursor, "includeHidden": False})
                     if not isinstance(page.get("data"), list):
@@ -121,6 +140,10 @@ def _codex_status(command, env, cwd):
                     if not cursor:
                         known = True
                         break
+            except (_CodexRPCError, OSError, queue.Empty) as exc:
+                LOGGER.warning("Cannot read Codex models", exc_info=True)
+                failures.append(f"读取模型列表失败（{type(exc).__name__}）")
+            if account or login_expired:
                 try:
                     limits = send("account/rateLimits/read", reserve=10).get("rateLimits") or {}
                     for key in ("primary", "secondary"):
@@ -132,6 +155,14 @@ def _codex_status(command, env, cwd):
                     if not quota:
                         LOGGER.warning("Codex reported no rate-limit windows for the active account")
                         failures.append("Codex 未返回额度窗口")
+                except _CodexRPCError as exc:
+                    msg = str(exc)
+                    if "revoked" in msg.lower() or "401" in msg or "unauthorized" in msg.lower():
+                        if not login_expired:
+                            failures.append("Codex 登录已失效，请在设置重新登录")
+                    else:
+                        LOGGER.warning("Codex rateLimits RPC failed: %s", msg)
+                        failures.append(f"读取额度失败：{msg[:120]}")
                 except (OSError, queue.Empty) as exc:
                     LOGGER.warning("Cannot read Codex rate limits", exc_info=True)
                     failures.append(f"读取额度失败（{type(exc).__name__}）")
@@ -148,36 +179,52 @@ def _agy_status(command, env, cwd):
     def run(*args):
         return subprocess.run([*command, *args], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
                               capture_output=True, encoding="utf-8", errors="replace",
-                              timeout=15, check=True, **_hidden()).stdout
+                              timeout=20, check=True, **_hidden()).stdout
 
     models = {}
     quota = []
-    failures = []
-    try:
-        for line in run("models").splitlines():
-            slug, sep, _ = line.partition("\t")
-            if sep and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", slug):
-                models[slug] = []
-    except (OSError, subprocess.SubprocessError) as exc:
-        # Never degrade to a silent "unknown": keep the reason for the log and
-        # for the surface that has to state the value is unavailable.
-        LOGGER.warning("Cannot read Antigravity models", exc_info=True)
-        failures.append(f"读取模型列表失败（{type(exc).__name__}）")
-    try:
-        result = json.loads(run("usage", "--json"))
-        if result.get("status") == "SUCCESS":
-            for group in result["command"]["data"]["groups"]:
-                for bucket in group["buckets"]:
-                    remaining = bucket.get("remaining_fraction")
-                    if type(remaining) in (int, float):
-                        quota.append(_quota(f"{group['name']} · {bucket['name']}",
-                                            remaining * 100, bucket.get("reset_time")))
-        else:
-            LOGGER.warning("Antigravity usage did not report SUCCESS: %s", result.get("status"))
-            failures.append(f"额度接口返回 {result.get('status') or '未知状态'}")
-    except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
-        LOGGER.warning("Cannot read Antigravity quota", exc_info=True)
-        failures.append(f"读取额度失败（{type(exc).__name__}）")
+    model_failure = ""
+    quota_failure = ""
+
+    def read_models():
+        nonlocal model_failure
+        try:
+            for line in run("models").splitlines():
+                slug, sep, _ = line.partition("\t")
+                if sep and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", slug):
+                    models[slug] = []
+        except (OSError, subprocess.SubprocessError) as exc:
+            # Never degrade to a silent "unknown": keep the reason for the log and
+            # for the surface that has to state the value is unavailable.
+            LOGGER.warning("Cannot read Antigravity models", exc_info=True)
+            model_failure = f"读取模型列表失败（{type(exc).__name__}）"
+
+    def read_quota():
+        nonlocal quota_failure
+        try:
+            result = json.loads(run("usage", "--json"))
+            if result.get("status") == "SUCCESS":
+                for group in result["command"]["data"]["groups"]:
+                    for bucket in group["buckets"]:
+                        remaining = bucket.get("remaining_fraction")
+                        if type(remaining) in (int, float):
+                            quota.append(_quota(f"{group['name']} · {bucket['name']}",
+                                                remaining * 100, bucket.get("reset_time")))
+            else:
+                LOGGER.warning("Antigravity usage did not report SUCCESS: %s", result.get("status"))
+                quota_failure = f"额度接口返回 {result.get('status') or '未知状态'}"
+        except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+            LOGGER.warning("Cannot read Antigravity quota", exc_info=True)
+            quota_failure = f"读取额度失败（{type(exc).__name__}）"
+
+    t_models = threading.Thread(target=read_models, daemon=True)
+    t_quota = threading.Thread(target=read_quota, daemon=True)
+    t_models.start()
+    t_quota.start()
+    t_models.join()
+    t_quota.join()
+
+    failures = [msg for msg in (model_failure, quota_failure) if msg]
     status = {"models": models, "models_known": bool(models), "quota": list(filter(None, quota))}
     if failures:
         status["error"] = "；".join(failures)
@@ -198,6 +245,7 @@ class AssistantAccounts:
         # written before Antigravity accounts existed.
         self.document.setdefault("antigravity", {"active": "", "accounts": {}})
         self.cache = {}
+        self._last_models = {}
         self.login_process = None
 
     def saved_accounts(self, agent):
@@ -285,6 +333,11 @@ class AssistantAccounts:
                 # Report the reason instead of degrading to a silent "unknown".
                 LOGGER.warning("Cannot read %s assistant status", agent, exc_info=True)
                 status["error"] = f"无法读取 {agent} 状态（{type(exc).__name__}）"
+            if status.get("models_known") and status.get("models"):
+                self._last_models[key] = dict(status["models"])
+            elif not status.get("models_known") and key in self._last_models:
+                status["models"] = dict(self._last_models[key])
+                status["models_known"] = True
             if status["quota"]:
                 status["observed_at"] = workbench_runtime.clock().now(timezone.utc).isoformat()
             self.cache[key] = workbench_runtime.clock().monotonic(), status

@@ -869,6 +869,28 @@ class CollectionStatusTests(unittest.TestCase):
         self.assertIn("private-id fixture content", isolated.read_text(encoding="utf-8"))
         self.assertTrue(config.is_protected_subtree(isolated))
 
+    def test_external_cli_path_under_reparse_point_is_allowed(self):
+        from config import load_config, save_config
+
+        target = self.root / "real_tool_dir"
+        target.mkdir()
+        cli = target / ("wechat-cli.exe" if os.name == "nt" else "wechat-cli")
+        cli.write_text("", encoding="utf-8")
+        link_root = self.root / "linked_tool_root"
+        if os.name == "nt":
+            env = {**os.environ, "WB_TEST_LINK": str(link_root), "WB_TEST_TARGET": str(target)}
+            subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                 "New-Item -ErrorAction Stop -ItemType Junction -Path $env:WB_TEST_LINK "
+                 "-Target $env:WB_TEST_TARGET | Out-Null"],
+                env=env, check=True, capture_output=True, timeout=10)
+        else:
+            link_root.symlink_to(target, target_is_directory=True)
+        linked_cli = link_root / cli.name
+        save_config(self.root, "wechat.json", {"cli_path": str(linked_cli)})
+        loaded = load_config(self.root, "wechat.json")
+        self.assertEqual(Path(loaded["cli_path"]), cli.resolve())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

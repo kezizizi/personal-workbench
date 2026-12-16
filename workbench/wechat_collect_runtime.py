@@ -89,7 +89,7 @@ def _admit(config_path, preferences):
             return 4, None
         value = document.get("cli_path", document.get("wechat_cli"))
         if isinstance(value, str) and value.strip():
-            cli = Path(_expand_path(value, DATA_DIR))
+            cli = Path(_expand_path(value, DATA_DIR, allow_external_reparse=True))
             executable = (cli.suffix.casefold() in {".exe", ".com", ".cmd", ".bat"}
                           if os.name == "nt" else os.access(cli, os.X_OK))
             if executable and cli.is_file():

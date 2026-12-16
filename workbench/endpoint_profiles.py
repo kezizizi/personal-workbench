@@ -320,7 +320,8 @@ class EndpointProfiles:
 
     # --- writing ---------------------------------------------------------------
 
-    def save(self, label, platform, base_url="", model="", key=""):
+    @staticmethod
+    def _validate_profile(label, platform, base_url):
         if platform not in PLATFORMS:
             raise ValueError(f"未知平台：{platform}")
         label = str(label or "").strip()
@@ -333,6 +334,10 @@ class EndpointProfiles:
         loopback = parsed.hostname in {"127.0.0.1", "localhost", "::1"}
         if not (parsed.scheme == "https" or (parsed.scheme == "http" and loopback)) or not parsed.hostname:
             raise ValueError("接口地址必须使用 HTTPS 或本机回环地址")
+        return label, base_url
+
+    def save(self, label, platform, base_url="", model="", key=""):
+        label, base_url = self._validate_profile(label, platform, base_url)
         profile = uuid.uuid4().hex
         with self.lock:
             updated = {**self.document, "profiles": {
@@ -345,6 +350,28 @@ class EndpointProfiles:
             # make a platform that cannot execute the silent default.
             atomic_write_json(self.path, updated)
             self.document = updated
+        if key:
+            self._save_key(profile, key)
+        return profile
+
+    def update(self, profile, label, platform, base_url="", model="", key=""):
+        """Update an existing DeepSeek endpoint profile without changing its id or active state."""
+        label, base_url = self._validate_profile(label, platform, base_url)
+        with self.lock:
+            existing = self.document.get("profiles", {}).get(profile)
+            if existing is None:
+                raise KeyError(profile)
+            if self.document.get("active") == profile and not PLATFORMS[platform].get("executable"):
+                raise ValueError("已生效档案不能改为未接入本机执行的平台")
+            updated = {**self.document, "profiles": {
+                **self.document.get("profiles", {}),
+                profile: {**existing, "label": label, "platform": platform, "base_url": base_url,
+                          "model": str(model or "").strip(),
+                          "saved_at": _now()},
+            }}
+            atomic_write_json(self.path, updated)
+            self.document = updated
+            self.cache.pop(profile, None)
         if key:
             self._save_key(profile, key)
         return profile

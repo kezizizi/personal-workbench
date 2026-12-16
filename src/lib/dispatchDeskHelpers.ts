@@ -99,6 +99,28 @@ export function disabledSendReason(
   return "";
 }
 
+/** 合并同一回合里连续的流式文本/思考分片，避免逐块断行并保证完整渲染 Markdown。 */
+export function mergeTimelineEvents(events: AgentEvent[]): AgentEvent[] {
+  const merged: AgentEvent[] = [];
+  for (const event of events) {
+    const prev = merged[merged.length - 1];
+    if (
+      prev &&
+      (event.kind === "message" || event.kind === "thinking") &&
+      prev.kind === event.kind &&
+      prev.turn === event.turn
+    ) {
+      merged[merged.length - 1] = {
+        ...prev,
+        text: `${prev.text || ""}${event.text || ""}`,
+      };
+      continue;
+    }
+    merged.push(event);
+  }
+  return merged;
+}
+
 /** 把事件里的步骤编号换成步骤文字；找不到（步骤已删除）的写「已删除的步骤」，编号留给「详情」。 */
 export function stepLabels(card: Pick<Project, "action_graph"> | undefined, ids: string[]): { id: string; label: string }[] {
   const nodes = card?.action_graph?.nodes || [];

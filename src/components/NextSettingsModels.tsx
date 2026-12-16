@@ -96,6 +96,7 @@ function Quota({ status, pending }: { status?: AssistantStatus; pending?: boolea
 
 function DeepSeek({ toast }: { toast: Toast }) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [editing, setEditing] = useState<string>();
   const [label, setLabel] = useState("");
   const [platform, setPlatform] = useState("deepseek");
   const [baseUrl, setBaseUrl] = useState("");
@@ -106,6 +107,7 @@ function DeepSeek({ toast }: { toast: Toast }) {
   const load = () => api.endpointProfiles().then(setSnapshot).catch(() => setSnapshot(undefined));
   useEffect(() => { void load(); }, []);
   const run = (work: () => Promise<unknown>) => void action.run(async () => { await work(); await load(); });
+  const resetForm = () => { setEditing(undefined); setLabel(""); setPlatform("deepseek"); setBaseUrl(""); setModel(""); setKey(""); };
   const activate = (profile: string, confirmation?: Preview) => run(async () => {
     const { switched, ...preview } = await api.switchEndpointProfile({ action: "switch", profile, confirmation });
     if (!switched) { setPending(preview); return; }
@@ -123,12 +125,22 @@ function DeepSeek({ toast }: { toast: Toast }) {
     {snapshot?.profiles.map(profile => <div key={profile.id} className="next-settings-card">
       <div className="next-settings-row next-settings-between">
         <span className="next-settings-card-title">{profile.label}<span className="next-settings-hint"> · {profile.platform_label}</span></span>
-        {profile.active ? <Pill tone="success">已生效</Pill> : <span className="next-settings-row">
-          {profile.executable ? <ReasonButton size="sm" disabled={action.busy} reason={pending ? "先处理上面的切换确认" : undefined} onClick={() => activate(profile.id)}>启用</ReasonButton>
-            : <Pill>不可启用 · 未接入本机执行</Pill>}
-          <ReasonButton size="sm" variant="danger-outline" disabled={action.busy} reason={pending ? "先处理上面的切换确认" : undefined}
-            onClick={() => run(() => api.removeEndpointProfile({ action: "remove", profile: profile.id }))}>删除</ReasonButton>
-        </span>}
+        <span className="next-settings-row">
+          <ReasonButton size="sm" disabled={action.busy} reason={pending ? "先处理上面的切换确认" : undefined} onClick={() => {
+            setEditing(profile.id);
+            setLabel(profile.label);
+            setPlatform(profile.platform);
+            setBaseUrl(profile.base_url);
+            setModel(profile.model);
+            setKey("");
+          }}>编辑</ReasonButton>
+          {profile.active ? <Pill tone="success">已生效</Pill> : <>
+            {profile.executable ? <ReasonButton size="sm" disabled={action.busy} reason={pending ? "先处理上面的切换确认" : undefined} onClick={() => activate(profile.id)}>启用</ReasonButton>
+              : <Pill>不可启用 · 未接入本机执行</Pill>}
+            <ReasonButton size="sm" variant="danger-outline" disabled={action.busy} reason={pending ? "先处理上面的切换确认" : undefined}
+              onClick={() => run(async () => { if (editing === profile.id) resetForm(); await api.removeEndpointProfile({ action: "remove", profile: profile.id }); })}>删除</ReasonButton>
+          </>}
+        </span>
       </div>
       <p className="next-settings-hint">{profile.base_url}{profile.model ? ` · ${profile.model}` : ""}{profile.has_key ? "" : " · 未保存密钥"}</p>
       <p className="next-settings-hint">{profile.balance.available ? `${profile.balance.lines.map(money).join(" · ")} · 更新 ${formatDateTime(profile.balance.observed_at)}`
@@ -139,9 +151,19 @@ function DeepSeek({ toast }: { toast: Toast }) {
       onConfirm={() => activate(pending.account, pending)} onCancel={() => setPending(undefined)}>
       {pending.affected.length > 0 && <ul className="next-settings-hint">{pending.affected.map(([id, turn]) => <li key={id}>{turn === 0 ? "直发派单 · " : `第 ${turn} 回合 · `}<span className="tabular-nums">{id}</span></li>)}</ul>}
     </ConfirmBar>}
-    <form className="next-settings-card" aria-label="新增平台档案" onSubmit={event => { event.preventDefault(); if (formReason) return;
-      run(async () => { await api.saveEndpointProfile({ action: "save", label, platform, base_url: baseUrl, model, key }); setLabel(""); setBaseUrl(""); setModel(""); setKey(""); }); }}>
-      <p className="next-settings-card-title">新增平台档案</p>
+    <form className="next-settings-card" aria-label={editing ? "编辑平台档案" : "新增平台档案"} onSubmit={event => { event.preventDefault(); if (formReason) return;
+      run(async () => {
+        if (editing) {
+          await api.updateEndpointProfile({ action: "update", profile: editing, label, platform, base_url: baseUrl, model, key });
+          toast("平台档案已更新");
+        } else {
+          await api.saveEndpointProfile({ action: "save", label, platform, base_url: baseUrl, model, key });
+          toast("平台档案已保存");
+        }
+        resetForm();
+        window.dispatchEvent(new Event("assistant-account-changed"));
+      }); }}>
+      <p className="next-settings-card-title">{editing ? "编辑平台档案" : "新增平台档案"}</p>
       <div className="next-settings-grid2">
         <SettingsField label="档案名称"><input className="next-field-input" aria-label="平台名称" placeholder="档案名称" maxLength={80} value={label} onChange={event => setLabel(event.target.value)} /></SettingsField>
         <SettingsField label="平台"><NextSelect aria-label="平台" value={platform} onChange={event => { setPlatform(event.target.value); setBaseUrl(snapshot?.platforms.find(item => item.id === event.target.value)?.base_url || ""); }}>
@@ -150,10 +172,13 @@ function DeepSeek({ toast }: { toast: Toast }) {
       <SettingsField label="接口地址"><input className="next-field-input" aria-label="接口地址" placeholder={selected?.base_url || "https://…/v1"} value={baseUrl} onChange={event => setBaseUrl(event.target.value)} /></SettingsField>
       <div className="next-settings-grid2">
         <SettingsField label="默认模型"><input className="next-field-input" aria-label="默认模型" placeholder="可留空" value={model} onChange={event => setModel(event.target.value)} /></SettingsField>
-        <SettingsField label="API 密钥"><input className="next-field-input" aria-label="API 密钥" type="password" autoComplete="off" placeholder="API 密钥" value={key} onChange={event => setKey(event.target.value)} /></SettingsField>
+        <SettingsField label="API 密钥"><input className="next-field-input" aria-label="API 密钥" type="password" autoComplete="off" placeholder={editing ? "留空则保留原密钥" : "API 密钥"} value={key} onChange={event => setKey(event.target.value)} /></SettingsField>
       </div>
       <p className="next-settings-hint">密钥用本机系统保护加密保存，不会回显；余额按各平台自己的接口查，查不到就写明原因。硅基流动等平台本机执行尚未接入，档案会保存但不参与派单。</p>
-      <ReasonButton type="submit" size="sm" variant="primary" className="justify-self-start" disabled={action.busy} reason={formReason}>保存平台档案</ReasonButton>
+      <div className="next-settings-row">
+        <ReasonButton type="submit" size="sm" variant="primary" disabled={action.busy} reason={formReason}>{editing ? "保存修改" : "保存平台档案"}</ReasonButton>
+        {editing && <NextButton type="button" size="sm" disabled={action.busy} onClick={resetForm}>取消编辑</NextButton>}
+      </div>
     </form>
   </div>;
 }

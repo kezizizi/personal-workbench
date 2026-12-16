@@ -101,6 +101,11 @@ class DispatchRoutes:
                                    _dispatch_text(body, "base_url"), _dispatch_text(body, "model"),
                                    _dispatch_text(body, "key"))
                     result = endpoints.snapshot()
+                elif action == "update":
+                    endpoints.update(_dispatch_text(body, "profile"), _dispatch_text(body, "label"),
+                                     _dispatch_text(body, "platform"), _dispatch_text(body, "base_url"),
+                                     _dispatch_text(body, "model"), _dispatch_text(body, "key"))
+                    result = endpoints.snapshot()
                 elif action == "remove":
                     endpoints.remove(_dispatch_text(body, "profile"))
                     result = endpoints.snapshot()
@@ -128,6 +133,11 @@ class DispatchRoutes:
                               for name in sorted(names)}
                 else:
                     result = {name: accounts.snapshot(name) for name in sorted(names)}
+                    if "DeepSeek" in result:
+                        ep_snap = sessions.endpoints.snapshot(refresh=query.get("refresh") == ["1"])
+                        active_ep = next((item for item in ep_snap.get("profiles", []) if item.get("active")), None)
+                        if active_ep is not None:
+                            result["DeepSeek"]["endpoint"] = active_ep
             else:
                 if TEST_MODE:
                     raise PermissionError("隔离测试实例禁用本机账号变更")
@@ -163,6 +173,11 @@ class DispatchRoutes:
                     if name not in PROVIDERS:
                         raise KeyError(name)
                     result = {name: accounts.snapshot(name, refresh=True)}
+                    if name == "DeepSeek":
+                        ep_snap = sessions.endpoints.snapshot(refresh=True)
+                        active_ep = next((item for item in ep_snap.get("profiles", []) if item.get("active")), None)
+                        if active_ep is not None:
+                            result["DeepSeek"]["endpoint"] = active_ep
                 else:
                     raise KeyError(action)
             self.send_json(200, result)

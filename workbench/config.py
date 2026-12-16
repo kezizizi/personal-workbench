@@ -214,12 +214,14 @@ def protected_wechat_subtrees(root, values):
     return normalized
 
 
-def _expand_path(value: str, data_dir: Path) -> str:
+def _expand_path(value: str, data_dir: Path, *, allow_external_reparse: bool = False) -> str:
     expanded = os.path.expandvars(os.path.expanduser(value.strip()))
     path = Path(expanded)
     if not path.is_absolute():
         path = data_dir / path
-    _reject_reparse_points(path)
+        _reject_reparse_points(path)
+    elif not allow_external_reparse:
+        _reject_reparse_points(path)
     return str(path.resolve(strict=False))
 
 
@@ -274,7 +276,7 @@ def _validate(name: str, value: Any, data_dir: Path) -> Dict[str, Any]:
             raise ConfigError("wechat.json: attachments.enabled must be a boolean")
         # 附件只登记文件名与路径，不复制也不上传，因此没有体积与后缀限制。
         merged["attachments"] = {"enabled": attachments["enabled"]}
-        merged["cli_path"] = _expand_path(merged["cli_path"], data_dir) if merged["cli_path"] else ""
+        merged["cli_path"] = _expand_path(merged["cli_path"], data_dir, allow_external_reparse=True) if merged["cli_path"] else ""
     elif name == "tools.json":
         if not isinstance(merged["agent_cli"], dict) or not all(isinstance(v, str) for v in merged["agent_cli"].values()):
             raise ConfigError("tools.json: agent_cli must be an object of strings")
@@ -283,8 +285,8 @@ def _validate(name: str, value: Any, data_dir: Path) -> Dict[str, Any]:
                 raise ConfigError(f"tools.json: {key} must be a string")
         for key in ("terminal", "skills_dir", "workspace_root"):
             if merged[key]:
-                merged[key] = _expand_path(merged[key], data_dir)
-        merged["agent_cli"] = {key: _expand_path(path, data_dir) if path else ""
+                merged[key] = _expand_path(merged[key], data_dir, allow_external_reparse=True)
+        merged["agent_cli"] = {key: _expand_path(path, data_dir, allow_external_reparse=True) if path else ""
                                for key, path in merged["agent_cli"].items()}
     return merged
 

@@ -868,6 +868,20 @@ dialog.next-modal-dialog.next-modal-dialog-wide {
   width: min(720px, calc(100vw - 24px));
 }
 
+dialog.next-modal-dialog.next-modal-dialog-palette {
+  width: min(920px, calc(100vw - 24px));
+  height: min(86dvh, 840px);
+  max-height: min(86dvh, calc(100dvh - 24px));
+}
+
+dialog.next-modal-dialog.next-modal-dialog-palette .next-dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .next-disclosure.is-compact {
   border-radius: var(--next-radius-md);
   border-color: var(--next-border-subtle);

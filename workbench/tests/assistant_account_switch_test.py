@@ -335,6 +335,17 @@ def main():
               manager.endpoints.save("本机", "deepseek", base_url="http://127.0.0.1:11434/v1") != ""
               and manager.endpoints.save("远程", "deepseek", base_url="https://api.deepseek.com/v1") != "")
 
+        #     d2) Updating an endpoint profile preserves its id, active state, and old key when blank.
+        manager.endpoints.update(first, "官方新版", "deepseek", base_url="https://api.deepseek.com/v1",
+                                 model="deepseek-v4.1-flash-1214", key="")
+        updated_first = manager.endpoints.get(first)
+        check("updating endpoint profile updates model and keeps active",
+              updated_first.get("label") == "官方新版"
+              and updated_first.get("model") == "deepseek-v4.1-flash-1214"
+              and manager.endpoints.active() == first
+              and manager.endpoints.environment({}).get("DEEPSEEK_API_KEY") == "sk-test",
+              updated_first)
+
         #     e) An empty native slot can still be cut into: "" is the digest there.
         slots = aa.antigravity_credentials
         original_store = slots._WindowsStore
