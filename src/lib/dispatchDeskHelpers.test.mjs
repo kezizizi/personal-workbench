@@ -4,6 +4,7 @@ import {
   disabledSendReason,
   filterDispatchedWorkspaces,
   groupWorkspaces,
+  groupTimeline,
   isDuplicateAssignmentPrompt,
   orderRuns,
 } from "./dispatchDeskHelpers.ts";
@@ -104,4 +105,41 @@ test("mergeTimelineEvents coalesces adjacent stream chunks per turn without merg
   assert.equal(merged[2].text, "后续");
   assert.equal(merged[3].text, "下一轮");
   assert.equal(merged[4].text, "思考1思考2");
+});
+
+test("groupTimeline folds finished turns and keeps the running turn open", () => {
+  const events = [
+    { seq: 1, kind: "user_message", turn: 1, text: "做" },
+    { seq: 2, kind: "thinking", turn: 1, text: "想" },
+    { seq: 3, kind: "tool_call", turn: 1, tool: "Read", summary: "a.py" },
+    { seq: 4, kind: "tool_result", turn: 1, ok: true },
+    { seq: 5, kind: "message", turn: 1, text: "答" },
+    { seq: 6, kind: "turn_ended", turn: 1, ok: true },
+    { seq: 7, kind: "thinking", turn: 2, text: "再想" },
+  ];
+  const running = groupTimeline(events, true);
+  assert.deepEqual(running.map((item) => item.type), ["event", "process", "event", "event", "process"]);
+  assert.equal(running[1].settled, true);
+  assert.equal(running[1].events.length, 2);
+  assert.equal(running[4].settled, false);
+  assert.equal(groupTimeline(events, false)[4].settled, true);
+});
+
+test("groupTimeline merges a finished turn's process events into one block, keeping answers outside", () => {
+  const events = [
+    { seq: 1, kind: "user_message", turn: 1, text: "做" },
+    { seq: 2, kind: "thinking", turn: 1, text: "想" },
+    { seq: 3, kind: "message", turn: 1, text: "先说一句" },
+    { seq: 4, kind: "tool_call", turn: 1, tool: "Read", summary: "a.py" },
+    { seq: 5, kind: "message", turn: 1, text: "再说一句" },
+    { seq: 6, kind: "tool_call", turn: 1, tool: "Edit", summary: "b.py" },
+    { seq: 7, kind: "turn_ended", turn: 1, ok: true },
+  ];
+  const done = groupTimeline(events, false);
+  assert.deepEqual(done.map((item) => item.type), ["event", "process", "event", "event", "event"]);
+  assert.equal(done[1].events.length, 3);
+  // 运行中的当前一轮保持时间顺序，不跨回答合并
+  const live = groupTimeline(events.slice(0, 6), true);
+  assert.deepEqual(live.map((item) => item.type), ["event", "process", "event", "process", "event", "process"]);
+  assert.ok(live.every((item) => item.type === "event" || item.settled === false));
 });

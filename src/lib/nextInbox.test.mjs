@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  collectionResultLine, currentStageSentence, failureSentence, formatMoment, friendlyWechatError, lastRunLine, overallPercent,
+  collectionResultLine, currentStageSentence, mergeCollectRows, failureSentence, formatMoment, friendlyWechatError, lastRunLine, overallPercent,
   sourceLabel, stalledHint, toolLabel, visibleTypes,
 } from "./nextInbox.ts";
 
@@ -31,7 +31,7 @@ test("失败只写一次失败阶段与原因", () => {
 
 test("顶部一行状态与停滞提示", () => {
   assert.equal(lastRunLine(undefined), "还没有采集记录");
-  assert.equal(lastRunLine(run({ state: "success", started_at: "2026-12-11T09:30:00", elapsed_seconds: 42 })), "上次采集 2026-12-11 09:30 · 成功 · 耗时 42 秒");
+  assert.equal(lastRunLine(run({ state: "success", started_at: "2026-12-11T09:30:00", elapsed_seconds: 42 })), "上次采集 2026-12-11 09:30 · 成功");
   const now = Date.parse("2026-12-11T10:10:00Z");
   assert.match(stalledHint(run({ last_progress_at: "2026-12-11T10:00:00Z" }), now), /已 10 分钟没有进展.*设置 → 诊断/);
 });
@@ -56,11 +56,43 @@ test("带时区的时间按工作台时区换算，不跟浏览器时区", () =>
   const browser = process.env.TZ;
   assert.equal(formatMoment("2026-12-11T01:30:00Z", "Asia/Shanghai"), "2026-12-11 09:30");
   assert.equal(formatMoment("2026-12-11T01:30:00Z", "America/New_York"), "2026-12-10 20:30");
-  assert.equal(lastRunLine(run({ state: "success", finished_at: "2026-12-11T01:30:00Z", elapsed_seconds: 1 }), "Asia/Shanghai"), "上次采集 2026-12-11 09:30 · 成功 · 耗时 1 秒");
+  assert.equal(lastRunLine(run({ state: "success", finished_at: "2026-12-11T01:30:00Z", elapsed_seconds: 1 }), "Asia/Shanghai"), "上次采集 2026-12-11 09:30 · 成功");
   assert.ok(browser === undefined || typeof browser === "string");
 });
 
 test("后端英文错误换成中文", () => {
   assert.equal(friendlyWechatError("wechat log not found or restricted"), "该归档位于受保护子树，工作台无法分析。");
   assert.equal(friendlyWechatError("模型超时"), "模型超时");
+});
+
+test("轮次与归档合成一个倒序列表，配对的放同一行", () => {
+  const r = (id, finished, after) => run({ run_id: id, started_at: finished.replace(":30:", ":29:"), finished_at: finished, outcomes: { messages: 3, watermark_before: null, watermark_after: after } });
+  const runs = [r("a", "2026-12-11T09:30:00", "2026-12-11T09:30:00"), r("b", "2026-12-12T09:30:00", null)];
+  const logs = [
+    { md_path: "l1", mtime: "2026-12-11 09:31", window: { end: "2026-12-11T09:30:00" } },
+    { md_path: "l2", mtime: "2026-12-10 08:00", window: { end: "2026-12-10T08:00:00" } },
+  ];
+  const rows = mergeCollectRows(runs, logs);
+  assert.deepEqual(rows.map(row => [row.run?.run_id, row.log?.md_path]), [["b", undefined], ["a", "l1"], [undefined, "l2"]]);
+});
+
+test("配对：共享进度的无归档轮次不抢归档；同分钟短轮次与 0 条轮次", () => {
+  const mk = (id, state, started, finished, messages, after) => run({ run_id: id, state, started_at: started, finished_at: finished, outcomes: { messages, watermark_before: null, watermark_after: after } });
+  const mark = "2026-12-11T09:30:00";
+  const runs = [
+    mk("new-empty", "success", "2026-12-11T10:00:00", "2026-12-11T10:00:30", 0, mark),
+    mk("new-fail", "failed", "2026-12-11T09:45:00", "2026-12-11T09:45:30", 0, mark),
+    mk("old-ok", "success", "2026-12-11T09:30:10", "2026-12-11T09:30:40", 3, mark),
+  ];
+  const logs = [{ md_path: "l", mtime: "2026-12-11 09:30", window: { end: mark } }];
+  assert.deepEqual(mergeCollectRows(runs, logs).map(row => [row.run?.run_id, row.log?.md_path]),
+    [["new-empty", undefined], ["new-fail", undefined], ["old-ok", "l"]]);
+  // mtime 向下取整到分钟：比起点早 30 秒也能配上（不依赖进度）
+  const short = [mk("s", "success", "2026-12-11T09:31:20", "2026-12-11T09:31:30", 1, null)];
+  assert.equal(mergeCollectRows(short, [{ md_path: "m", mtime: "2026-12-11 09:31", window: null }])[0].run?.run_id, "s");
+  // 多个同进度成功轮次：优先时间窗含 mtime 的
+  const two = [mk("a", "success", "2026-12-11T11:00:00", "2026-12-11T11:00:30", 2, mark), mk("b", "success", "2026-12-11T09:30:10", "2026-12-11T09:30:40", 2, mark)];
+  assert.equal(mergeCollectRows(two, logs).find(row => row.log)?.run?.run_id, "b");
+  // 没有轮次数据时归档仍然成行
+  assert.equal(mergeCollectRows([], logs).length, 1);
 });

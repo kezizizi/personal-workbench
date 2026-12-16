@@ -33,9 +33,11 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 import time
 
 import workbench_runtime
-from agent_catalog import agent_option_args, canonical_agent_name
+from agent_catalog import agent_option_args, canonical_agent_name, next_turn_options
 from agent_events import EventParser, SUPPORTED_AGENTS
 from agy_acp import AgyTurn
+from run_commands import claude_mcp_config, codex_mcp_overrides, _toml  # noqa: F401  命令构造的纯函数，保持原名可用
+from dispatch_prompt import assignment_prompt
 from config import LOGGER, TEST_MODE
 from dispatch_grants import GRANT_PLACEHOLDER, default_grants
 from wechat_diagnostics import redact_log
@@ -84,27 +86,6 @@ def _git(args: Sequence[str], cwd: Path) -> str:
 
 
 # ---------------------------------------------------------------- 命令构造（纯函数，便于用假助手核对参数）
-
-
-def _toml(value: str) -> str:
-    """TOML 字面量：优先用单引号（Windows 路径不用转义），含单引号或换行时退回带转义的字符串。"""
-    if "'" not in value and "\n" not in value and "\r" not in value:
-        return f"'{value}'"
-    return json.dumps(value, ensure_ascii=False)
-
-
-def codex_mcp_overrides(spec: Dict[str, Any]) -> List[str]:
-    """`-c mcp_servers.workbench.*` 覆盖项：只作用于本次进程，不改 config.toml。"""
-    env = ",".join(f"{key}={_toml(str(value))}" for key, value in spec["env"].items())
-    args = ",".join(_toml(str(item)) for item in spec["args"])
-    prefix = "mcp_servers.workbench"
-    return ["-c", f"{prefix}.command={_toml(str(spec['command']))}", "-c", f"{prefix}.args=[{args}]",
-            "-c", f"{prefix}.env={{{env}}}"]
-
-
-def claude_mcp_config(spec: Dict[str, Any]) -> Dict[str, Any]:
-    return {"mcpServers": {"workbench": {"command": spec["command"], "args": list(spec["args"]),
-                                         "env": dict(spec["env"])}}}
 
 
 def claude_command(executable: Sequence[str], *, mcp_config: Path | str, plan_mode: bool, resume_id: str = "",
@@ -207,19 +188,6 @@ _ACTIVE: Optional["BuiltinRunner"] = None
 def active_runner() -> Optional["BuiltinRunner"]:
     """当前进程里的内置执行器；工作台工具（start_assignment 等）经它找到主导运行。"""
     return _ACTIVE
-
-
-def assignment_prompt(card_name: str, lead_agent: str, instruction: str, step_ids: Sequence[str]) -> str:
-    """分工助手收到的提示词：来源、分工指令、范围与回报要求。工具授权由 MCP 配置带入，这里不含令牌。"""
-    steps = "、".join(step_ids) if step_ids else "（沿用本次派单的范围）"
-    return "\n".join([
-        f"【分工｜{card_name}】",
-        f"你是主导助手 {lead_agent} 在同一次派单里启动的分工助手。只做下面分工指令范围内的事，不要越界。",
-        f"分工指令：\n{instruction}",
-        f"相关步骤：{steps}",
-        "要求：用工作台工具登记进展、卡点和产物（都成为待核验条目）；你没有启动其他分工或结束派单的权限。"
-        "完成后在最终消息里写明结论、产物与卡点，主导助手会读取并核验。",
-    ])
 
 
 def _stop_process(process: subprocess.Popen) -> None:
@@ -913,8 +881,28 @@ class BuiltinRunner:
             raise RunError(f"无法结束助手进程：{exc}") from exc
         return self.get(run_id)
 
-    def send(self, run_id: str, text: str) -> Dict[str, Any]:
-        """追加一句话：Claude 可立即接收，其他助手排到本轮结束；已结束则接着恢复。"""
+    def _options(self, run: Dict[str, Any], model: Optional[str], effort: Optional[str]) -> Optional[tuple]:
+        """校验「下一轮换模型 / 推理强度」（只校验不赋值）：None 表示不改，空串回到助手默认；返回新的 (model, effort)。"""
+        try:
+            return next_turn_options(run, model, effort)
+        except ValueError as exc:
+            raise RunError(str(exc)) from exc
+
+    def _admit_with(self, run: Dict[str, Any], text: str, chosen: Optional[tuple], *, resume: bool) -> None:
+        """确认可以接收之后才写入新的模型 / 强度；这一轮没能起来就还原，被拒绝的请求不留痕。"""
+        old = (run.get("model") or "", run.get("effort") or "")
+        if chosen:
+            run["model"], run["effort"] = chosen
+            self.store.save_run(run)
+        try:
+            self._admit(run, text, resume=resume)
+        except RunError:
+            run["model"], run["effort"] = old
+            self.store.save_run(run)
+            raise
+
+    def send(self, run_id: str, text: str, model: Optional[str] = None, effort: Optional[str] = None) -> Dict[str, Any]:
+        """追加一句话：Claude 可立即接收，其他助手排到本轮结束；已结束则接着恢复。model / effort 见 _apply_options。"""
         if not isinstance(text, str) or not text.strip():
             raise RunError("请输入要追加的话")
         text = text.strip()
@@ -924,7 +912,10 @@ class BuiltinRunner:
             self._check_open()
             run = self.store.get_run(run_id)
             live = self._live.get(run_id)
+            chosen = self._options(run, model, effort)
             if run["state"] == "running" and live is not None:
+                if chosen and chosen != (run.get("model") or "", run.get("effort") or ""):
+                    raise RunError("当前一轮结束后才能换模型或推理强度")  # 运行中的进程不会换模型，不能假装已换
                 run["awaiting_answer"] = False
                 run.pop("open_question", None)
                 if run["agent"] == "Claude" and live.stdin_open and live.turn_ok is None:
@@ -938,23 +929,22 @@ class BuiltinRunner:
                 self._touch(run)
                 self.store.save_run(run)
             elif run["state"] in SETTLED_STATES:
-                self._admit(run, text, resume=True)
+                self._admit_with(run, text, chosen, resume=True)
             elif run["state"] == STATE_QUEUED:
                 raise RunError("这次运行还在排队，开始后再追加，或先取消排队")
             else:
                 raise RunError("这次运行当前不能追加")
             return self.get(run_id)
 
-    def resume(self, run_id: str, text: str = "") -> Dict[str, Any]:
+    def resume(self, run_id: str, text: str = "", model: Optional[str] = None, effort: Optional[str] = None) -> Dict[str, Any]:
         with self.lock:
             self._check_open()
             run = self.store.get_run(run_id)
             if run["state"] not in SETTLED_STATES or run_id in self._live:
                 raise RunError("只有已结束或被中断的运行可以恢复")
-            if not run.get("native_session_id") and not run["turn_index"]:
-                self._admit(run, run["prompt"], resume=False)  # 排队时被取消、从没启动过：按原提示词重新开始
-            else:
-                self._admit(run, (text or "").strip() or RESUME_PROMPT, resume=True)
+            chosen = self._options(run, model, effort)
+            fresh = not run.get("native_session_id") and not run["turn_index"]  # 排队时被取消、从没启动过：按原提示词重新开始
+            self._admit_with(run, run["prompt"] if fresh else (text or "").strip() or RESUME_PROMPT, chosen, resume=not fresh)
             return self.get(run_id)
 
     # ------------------------------------------------------------ 重启与关闭

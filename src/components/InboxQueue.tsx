@@ -35,7 +35,6 @@ export function landingOf(item: CandidateItem, draft: Draft): Landing | undefine
     landing.card_id = draft.cardId;
     if (draft.progress !== undefined) landing.progress = draft.progress;
   }
-  if (draft.sourceText !== undefined) landing.source_text = draft.sourceText;
   if (draft.dropped.length) landing.attachments = item.candidate.attachments.filter(path => !draft.dropped.includes(path));
   return landing;
 }
@@ -364,9 +363,9 @@ function Candidate({ item, state, draft, cards, categories, timeZone, busy, erro
     {pending && row.source_text_unmatched && !row.source_text && <p className="text-xs text-ink-muted">
       没能在归档里核对到他人的原话，落卡时只有上面的概括，请对照来源消息。
     </p>}
-    {!!row.source_text && <Field label="原文（原样写入，确认前可修改；超 3000 字截断）">
+    {!!row.source_text && <Field label="原文（仅供核对，不写入卡片）">
       {pending ? <Textarea rows={Math.min(10, (draft.sourceText ?? row.source_text).split("\n").length + 2)} aria-label="原文" className="text-xs"
-        value={draft.sourceText ?? row.source_text} onChange={event => change({ sourceText: event.target.value })} />
+        value={draft.sourceText ?? row.source_text} readOnly />
         : <p className="whitespace-pre-wrap break-words text-xs text-ink-secondary">{row.source_text}</p>}
     </Field>}
     {!!row.attachments.length && <ul className="grid gap-1 text-sm" aria-label="附件">

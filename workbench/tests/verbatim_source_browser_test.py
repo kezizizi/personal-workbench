@@ -1,4 +1,4 @@
-"""#81 / ADR 0042：收件箱候选默认展开原文、确认前可编辑、落卡的是编辑后的文字（桌面与窄屏），真实浏览器。
+"""#81 / ADR 0042、0051：收件箱候选默认展开原文、只读仅供核对、落卡不带原文（桌面与窄屏），真实浏览器。
 
 只用 live_server 的临时数据目录和非默认端口。设 VERBATIM_TEST_ARTIFACTS 指向目录可保存桌面与窄屏截图。
 """
@@ -17,7 +17,6 @@ from live_server import live_server, legacy_page
 FEEDBACK = "- [2031-05-07 10:05] 王老师: 第三章的实验部分要补三组对照，下周一前发我，数据表单独成文件"
 REPLY = "- [2031-05-07 10:09] 我: 收到，周日晚上发您"
 FOLLOW = "- [2031-05-07 10:12] 王老师: 好，另外附上 [文件] 对照表.xlsx"
-EDITED = FEEDBACK + "\n我的备注：以口头说法为准"
 
 
 def check(browser, url, shots, narrow):
@@ -58,6 +57,7 @@ def check(browser, url, shots, narrow):
     card = queue.get_by_role("article", name=plain)
     box = card.get_by_role("textbox", name="原文")
     expect(box).to_be_visible()
+    expect(box).not_to_be_editable()
     for line in (FEEDBACK, REPLY, FOLLOW):
         expect(box).to_contain_text(line)
     expect(queue.get_by_role("article", name=f"没有原文{tag}").get_by_role("textbox", name="原文")).to_have_count(0)
@@ -65,21 +65,14 @@ def check(browser, url, shots, narrow):
     if shots:
         page.screenshot(path=shots / f"verbatim-inbox-{'narrow' if narrow else 'desktop'}.png", full_page=True)
 
-    # 不改直接确认：日程备注是概括在前、原文在后，每行原话逐字
+    # 确认：日程备注只有概括，不带原文（ADR 0051）
     card.get_by_role("button", name="确认：建为日程").click()
     expect(queue.get_by_role("article", name=plain)).to_have_count(0)
     created = next(item for item in api("api/store/calendar-entries")["items"] if item["title"] == plain)
-    assert "老师反馈修改稿" in created["notes"] and "原文：\n" in created["notes"], created["notes"]
+    assert "老师反馈修改稿" in created["notes"] and "原文：" not in created["notes"], created["notes"]
     for line in (FEEDBACK, REPLY, FOLLOW):
-        assert line in created["notes"], created["notes"]
-
-    # 确认前编辑：落日程的是编辑后的文字
-    card = queue.get_by_role("article", name=edited)
-    card.get_by_role("textbox", name="原文").fill(EDITED)
-    card.get_by_role("button", name="确认：建为日程").click()
-    expect(queue.get_by_role("article", name=edited)).to_have_count(0)
-    landed = next(item for item in api("api/store/calendar-entries")["items"] if item["title"] == edited)
-    assert "我的备注：以口头说法为准" in landed["notes"] and REPLY not in landed["notes"], landed["notes"]
+        assert line not in created["notes"], created["notes"]
+    expect(queue.get_by_role("article", name=edited).get_by_role("textbox", name="原文")).not_to_be_editable()
 
     # 已处理里原文只读
     queue.get_by_role("tab", name="已处理").click()

@@ -126,3 +126,47 @@ export function stepLabels(card: Pick<Project, "action_graph"> | undefined, ids:
   const nodes = card?.action_graph?.nodes || [];
   return ids.map((id) => ({ id, label: nodes.find((node) => node.id === id)?.text?.trim() || "已删除的步骤" }));
 }
+
+/** 对话式时间线：事件原样保留，或把连续的「思考 / 工具调用」收成一组过程。 */
+export type TimelineItem =
+  | { type: "event"; event: AgentEvent }
+  | { type: "process"; key: number; events: AgentEvent[]; settled: boolean };
+
+const processKinds = new Set(["thinking", "tool_call", "tool_result", "file_change", "test"]);
+
+function showsInTimeline(event: AgentEvent): boolean {
+  if (event.kind === "tool_result") return event.ok === false;
+  if (event.kind === "tool_call") return Boolean(event.summary || event.tool);
+  return true;
+}
+
+/**
+ * 把思考、工具调用、改文件、测试事件收成过程块。已结束的一轮：该轮在两个用户发言 / 轮次边界之间的全部过程事件
+ * 合成一块，放在第一条过程事件的位置（中间的助手回答留在块外）。运行中的当前一轮保持按时间顺序、只合并相邻事件。
+ * 一块「已结束」：运行不在进行中，或这一轮已经有 turn_ended。最终回答、提问、系统事件不进块。
+ */
+export function groupTimeline(events: AgentEvent[], runActive: boolean): TimelineItem[] {
+  const endedTurns = new Set(events.filter((event) => event.kind === "turn_ended").map((event) => event.turn));
+  const items: TimelineItem[] = [];
+  let segment: (TimelineItem & { type: "process" }) | null = null;
+  let segmentTurn: number | undefined;
+  for (const event of events) {
+    if (event.kind === "user_message" || event.kind === "turn_ended" || event.turn !== segmentTurn) segment = null;
+    segmentTurn = event.turn;
+    if (!processKinds.has(event.kind)) {
+      items.push({ type: "event", event });
+      continue;
+    }
+    if (!showsInTimeline(event)) continue;
+    const settled = !runActive || endedTurns.has(event.turn);
+    const last = items[items.length - 1];
+    const target = settled ? segment : last?.type === "process" && last === segment ? segment : null;
+    if (target) {
+      target.events.push(event);
+      continue;
+    }
+    segment = { type: "process", key: event.seq, events: [event], settled };
+    items.push(segment);
+  }
+  return items;
+}

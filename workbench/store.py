@@ -47,7 +47,6 @@ from calendar_recurrence import anchor_date, calendar_date, expand_occurrences, 
 from collect_deadline import bounded_lock
 from config import BACKUPS_DIR, STATE_DIR, STATE_LOCK, STORE_DB, effective_time_zone, named_time_zone, workbench_now
 from candidate_landing import LANDING_ACTIONS, landing_defaults
-from evidence_lines import background_with_source, progress_with_source
 from import_sources import IMPORT_CANDIDATE_FIELDS, IMPORT_CANDIDATE_LOCK
 from local_schedules import CompoundStateWriteError, _write_state_steps, normalize_local_schedule, pick_next_schedule
 from store_db import DB_NAME, Change, Database, StoreDataError, forget, get_database
@@ -1425,9 +1424,10 @@ class Store:
             attachments = list(dict.fromkeys(
                 _text_list(raw["attachments"], "附件") if "attachments" in raw else
                 [path for path in target.get("attachments") or [] if isinstance(path, str)]))
-            # 他人提出的要求原文（ADR 0042）：默认用候选自带的，用户确认前可以改；没改的就是归档原行。
-            source_text = (_text(raw["source_text"], "原文") if "source_text" in raw
-                           else str(target.get("source_text") or ""))
+            # 原文（source_text）只留在候选上供核对，不再写进卡片、日程或进展（ADR 0051 修订 0042）。
+            # 旧前端仍可能随确认带上它：照常校验，但不落地。
+            if "source_text" in raw:
+                _text(raw["source_text"], "原文")
             now = self._now()
             actor = Actor(kind="candidate", candidate_id=candidate_id, source="inbox",
                           name=_text(target.get("summary"), "摘要", limit=_SHORT_LIMIT))
@@ -1445,7 +1445,6 @@ class Store:
                 progress = _text(raw.get("progress", defaults["progress"]), "进展")
                 if not progress:
                     raise InvalidInput("请填写要追加的进展")
-                progress = progress_with_source(progress, source_text)
                 before_view = _card_view(card)
                 card.setdefault("completed", []).append(f"{self.clock():%m-%d %H:%M} {progress}")
                 known = card.setdefault("attachments", [])
@@ -1459,7 +1458,6 @@ class Store:
             else:
                 schedules = self._db.load_schedules()
                 entry_fields = {**defaults, **(overrides or {})}
-                entry_fields["notes"] = background_with_source(str(entry_fields.get("notes") or ""), source_text)
                 created = self._new_entry(entry_fields, categories, now)
                 if attachments:
                     created["attachments"] = list(attachments)

@@ -82,7 +82,7 @@ class CardCreationRuleStoreTest(unittest.TestCase):
         with self.assertRaises(InvalidInput):
             self.store.confirm_candidate(c_ongoing["id"], c_ongoing["revision"], {"action": "card"})
 
-        # Undated todo candidate lands as undated todo entry with source_text in notes
+        # Undated todo candidate lands as undated todo entry; source_text stays on the candidate (ADR 0051)
         c_todo, _ = self.store.create_candidate({
             "summary": "补交材料", "kind": "task", "mode": "create",
             "due_at": "", "background": "群通知", "goal": "提交",
@@ -93,7 +93,7 @@ class CardCreationRuleStoreTest(unittest.TestCase):
         entry = self.store.get_calendar_entry(result["id"])
         self.assertEqual(entry["kind"], "todo")
         self.assertEqual(entry["due_at"], "")
-        self.assertIn("请尽快补交材料", entry["notes"])
+        self.assertNotIn("请尽快补交材料", entry["notes"])
 
         # Append still works
         c_append, _ = self.store.create_candidate({

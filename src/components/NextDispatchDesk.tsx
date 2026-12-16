@@ -16,6 +16,7 @@ import { NextButton, NextEmpty } from "./next-ui";
 
 export function NextDispatchDesk({
   projects,
+  agents,
   cardId,
   runId,
   open,
@@ -202,6 +203,7 @@ export function NextDispatchDesk({
             key={currentRun.id}
             run={currentRun}
             card={card}
+            agents={agents}
             archive={archive}
             events={events}
             reload={reloadRuns}

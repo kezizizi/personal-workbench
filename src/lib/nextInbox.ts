@@ -77,11 +77,11 @@ export function failureSentence(run: RunLike): string {
   return `在「${stageSentenceNames[stage] || "采集"}」阶段${run.state === "interrupted" ? "中断" : "失败"}：${reason}`;
 }
 
-/** 顶部一行状态：上次采集时间、结果、耗时。 */
+/** 顶部一行状态：上次采集时间与结果（耗时收进列表行的详情）。 */
 export function lastRunLine(run?: RunLike, timeZone?: string | null): string {
   if (!run) return "还没有采集记录";
   const when = formatMoment(run.finished_at || run.started_at, timeZone);
-  return `上次采集${when ? ` ${when}` : ""} · ${collectStateNames[run.state] || run.state} · 耗时 ${run.elapsed_seconds} 秒`;
+  return `上次采集${when ? ` ${when}` : ""} · ${collectStateNames[run.state] || run.state}`;
 }
 
 /** 停滞时的提示：几分钟没有进展，以及去哪里排查。 */
@@ -112,4 +112,48 @@ export function visibleTypes<T extends { type: string; count: number }>(
 ): T[] {
   return types.filter(row => row.type === selected
     || (state === "pending" ? row.count > 0 : handledTypes.includes(row.type)));
+}
+
+const instant = (value?: string | null) => {
+  if (!value) return NaN;
+  return new Date(value.replace(" ", "T")).getTime();
+};
+
+export type MergeableRun = RunLike & { run_id: string; outcomes?: { messages: number; watermark_before: string | null; watermark_after: string | null } | null };
+export type MergeableLog = { md_path: string; mtime: string; window?: { end?: string } | null };
+export type CollectRow<R, L> = { key: string; time: number; run?: R; log?: L };
+
+/**
+ * 把「采集轮次」和「归档」合成一个按时间倒序的列表：同一次采集产生的归档放在同一行。
+ * 配对依据：归档的时间窗结束时间等于该轮的采集进度终点；否则归档生成时间落在该轮起止（后延 2 分钟）之内。
+ * 没有配对的轮次、没有配对的归档各自成行。
+ */
+export function mergeCollectRows<R extends MergeableRun, L extends MergeableLog>(runs: R[], logs: L[]): CollectRow<R, L>[] {
+  const taken = new Set<string>();
+  const rows: CollectRow<R, L>[] = [];
+  const runTime = (run: R) => instant(run.finished_at || run.started_at);
+  const logTime = (log: L) => instant(log.window?.end || log.mtime);
+  // 归档 mtime 只有分钟精度（后端 %Y-%m-%d %H:%M，本机时间，向下取整），所以起点留 60 秒余量、终点留 120 秒。
+  const inWindow = (run: R, made: number) => {
+    const from = instant(run.started_at) - 60000;
+    const to = (Number.isFinite(instant(run.finished_at)) ? instant(run.finished_at) : instant(run.started_at)) + 120000;
+    return Number.isFinite(made) && Number.isFinite(from) && Number.isFinite(to) && made >= from && made <= to;
+  };
+  const match = (log: L): R | undefined => {
+    const end = instant(log.window?.end);
+    const made = instant(log.mtime);
+    const free = runs.filter(run => !taken.has(run.run_id));
+    // 只有成功且读到消息的轮次才会产出归档并前移进度；不前移/0 条/失败的轮次与别的轮次共享同一进度终点，不参与按进度配对。
+    const byMark = Number.isFinite(end)
+      ? free.filter(run => run.state === "success" && (run.outcomes?.messages ?? 0) > 0 && instant(run.outcomes?.watermark_after) === end)
+      : [];
+    return byMark.find(run => inWindow(run, made)) || byMark[0] || free.find(run => inWindow(run, made));
+  };
+  for (const log of logs) {
+    const run = match(log);
+    if (run) taken.add(run.run_id);
+    rows.push({ key: log.md_path, time: run ? runTime(run) : logTime(log), run, log });
+  }
+  for (const run of runs) if (!taken.has(run.run_id)) rows.push({ key: run.run_id, time: runTime(run), run });
+  return rows.sort((a, b) => (Number.isFinite(b.time) ? b.time : -Infinity) - (Number.isFinite(a.time) ? a.time : -Infinity));
 }

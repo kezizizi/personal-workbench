@@ -106,9 +106,9 @@ export function NextCandidate({ item, draft, cards, categories, timeZone, busy, 
             onChange={next => setField("due_at", next)} />}
         </>}
       </>}
-      {!!row.source_text && <NextField label="原文（原样写入，确认前可修改；超 3000 字截断）" className="next-inbox-wide">
+      {!!row.source_text && <NextField label="原文（仅供核对，不写入卡片）" className="next-inbox-wide">
         <textarea rows={Math.min(10, sourceText.split("\n").length + 2)} aria-label="原文" className="next-field-textarea"
-          value={sourceText} onChange={event => change({ sourceText: event.target.value })} />
+          value={sourceText} readOnly />
       </NextField>}
     </fieldset>}
     {!pending && !!row.source_text && <p className="next-inbox-quote">{row.source_text}</p>}

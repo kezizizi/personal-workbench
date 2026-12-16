@@ -73,6 +73,7 @@ const apiGet = <T>(path: string, signal?: AbortSignal) => request<T>(path, undef
 const apiPost = <T = { ok?: boolean; error?: string }>(path: string, body: object = {}, signal?: AbortSignal) => request<T>(path, body, false, signal);
 const openSocket = (path: string) => new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${path}`);
 
+export type RunNextOptions = { model?: string; effort?: string };
 const assistantAccounts = "/api/assistant-accounts";
 const endpointProfiles = "/api/endpoint-profiles";
 const dispatchSend = "/api/dispatch/send";
@@ -215,7 +216,10 @@ export const api = {
     apiGet<{ events: AgentEvent[] }>(`/api/runs/events?run_id=${encodeURIComponent(runId)}&after=${after}`, signal),
   startRun: (body: RunStart) => apiPost<{ run: AgentRun }>("/api/runs", { action: "start", ...body }),
   interruptRun: (runId: string) => apiPost<{ run: AgentRun }>("/api/runs", { action: "interrupt", run_id: runId }),
-  messageRun: (runId: string, text: string) => apiPost<{ run: AgentRun }>("/api/runs", { action: "message", run_id: runId, text }),
-  resumeRun: (runId: string, text = "") => apiPost<{ run: AgentRun }>("/api/runs", { action: "resume", run_id: runId, text }),
+  /** model / effort 不传表示不改；传空串回到助手默认。作为之后各轮的设置。 */
+  messageRun: (runId: string, text: string, options: RunNextOptions = {}) =>
+    apiPost<{ run: AgentRun }>("/api/runs", { action: "message", run_id: runId, text, ...options }),
+  resumeRun: (runId: string, text = "", options: RunNextOptions = {}) =>
+    apiPost<{ run: AgentRun }>("/api/runs", { action: "resume", run_id: runId, text, ...options }),
   eventsSocket: () => openSocket("/ws/events"),
 };

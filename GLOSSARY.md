@@ -99,7 +99,7 @@ The user's own click, in the Calendar Entry dialog, that turns a saved Calendar 
 _Avoid_: Convert, upgrade, promote to board
 
 **Source Text** (原文):
-The archive rows, verbatim with speaker and time, that support an Import Candidate, so a request, task or feedback from someone else reaches the card in the other person's own words. Every row is an archive row (matched like evidence; unmatched or ambiguous rows are dropped, never the model's rewording), ordered by message time, capped at 3000 characters when landed. It is shown editable in the Inbox before confirming and lands in the new card's background (an `原文` section), a calendar entry's notes, or the appended progress as a quote block. A Candidate whose rows cannot be matched keeps only its evidence and is marked unmatched.
+The archive rows, verbatim with speaker and time, that support an Import Candidate, kept on the Candidate so the user can check the model's summary against the messages. Every row is an archive row (matched like evidence; unmatched or ambiguous rows are dropped, never the model's rewording), ordered by message time. It is shown read-only in the Inbox and never lands on a card, calendar entry or progress (ADR 0051); those carry detailed summaries instead. A Candidate whose rows cannot be matched keeps only its evidence and is marked unmatched.
 _Avoid_: Summary, quote, excerpt
 
 **Verification Item** (待核验):

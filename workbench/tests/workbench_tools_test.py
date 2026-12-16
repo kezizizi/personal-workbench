@@ -379,6 +379,7 @@ class ToolSurfaceTests(unittest.TestCase):
         forbidden = (r"mcp_bindings", r"mcpServers", r"mcp_servers", r"\.claude\.json", r"\.mcp\.json")
         # 唯一例外是"助手连接"（ADR 0039）：只在用户点击时写助手配置，由 assistant_connections_test 守住。
         transport_keys = {"builtin_runner.py": (r"mcpServers", r"mcp_servers"), "agy_acp.py": (r"mcpServers",),
+                          "run_commands.py": (r"mcpServers", r"mcp_servers"),
                           "assistant_connections.py": (r"mcpServers", r"mcp_servers", r"\.claude\.json")}
         offenders = []
         for path in sorted(WORKBENCH.glob("*.py")):

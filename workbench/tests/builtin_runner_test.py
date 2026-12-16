@@ -338,6 +338,55 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(builtin_runner.RunError):
             self.runner.interrupt(run["id"])
 
+    def test_message_and_resume_can_switch_model_for_next_turn(self):
+        run = self.start("Codex", model="gpt-old", effort="low")
+        self.settled(run["id"])
+        self.runner.send(run["id"], "换个模型接着做", model="gpt-new", effort="high")
+        self.settled(run["id"])
+        argv = self.records()[-1]["argv"]
+        self.assertIn("gpt-new", argv)
+        self.assertNotIn("gpt-old", argv)
+        self.assertEqual(self.runner.get(run["id"])["model"], "gpt-new")
+        self.assertEqual(self.runner.get(run["id"])["effort"], "high")
+        # 没给 model / effort 就保持原样；给空串就回到助手默认
+        self.runner.resume(run["id"], "再来一轮")
+        self.settled(run["id"])
+        self.assertEqual(self.runner.get(run["id"])["model"], "gpt-new")
+        self.runner.resume(run["id"], "回默认", model="", effort="")
+        self.settled(run["id"])
+        self.assertEqual((self.runner.get(run["id"])["model"], self.runner.get(run["id"])["effort"]), ("", ""))
+        self.assertNotIn("gpt-new", self.records()[-1]["argv"])
+
+    def test_deepseek_cannot_switch_model_on_next_turn(self):
+        run = self.start("DeepSeek")
+        self.settled(run["id"])
+        with self.assertRaises(builtin_runner.RunError):
+            self.runner.send(run["id"], "换模型", model="deepseek-v4-pro")
+        self.assertEqual(self.runner.get(run["id"])["model"], "")
+
+    def test_rejected_send_or_resume_leaves_model_untouched(self):
+        run = self.start("Codex", model="gpt-old", effort="low")
+        self.settled(run["id"])
+        stored = self.store.get_run(run["id"])
+        stored["native_session_id"] = ""  # 没有会话编号：恢复一定被拒
+        self.store.save_run(stored)
+        for call in (lambda: self.runner.resume(run["id"], "接着", model="gpt-new", effort="high"),
+                     lambda: self.runner.send(run["id"], "接着", model="gpt-new")):
+            with self.assertRaises(builtin_runner.RunError):
+                call()
+            now = self.store.get_run(run["id"])
+            self.assertEqual((now["model"], now["effort"]), ("gpt-old", "low"))
+
+    def test_running_turn_refuses_model_change_but_accepts_plain_message(self):
+        os.environ["FAKE_SCENARIO"] = "hold"
+        run = self.start("Claude", model="sonnet")
+        eventually(lambda: "message" in self.kinds(run["id"]))
+        with self.assertRaises(builtin_runner.RunError):
+            self.runner.send(run["id"], "换模型", model="opus")
+        self.assertEqual(self.runner.get(run["id"])["model"], "sonnet")
+        self.runner.send(run["id"], "同一个模型", model="sonnet")  # 没变化照常直送
+        self.settled(run["id"])
+
     def test_claude_append_reaches_running_process(self):
         os.environ["FAKE_SCENARIO"] = "hold"
         run = self.start("Claude")

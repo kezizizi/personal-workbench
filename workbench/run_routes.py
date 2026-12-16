@@ -11,8 +11,8 @@ POST /api/runs                      {"action": "start"|"interrupt"|"message"|"re
                queue_holder（占用目录的派单编号），占用方结束后自动开始；isolate 为 true 时在 git worktree 隔离工作区运行
                （运行的 workspace_dir 是隔离目录，origin_dir 是原目录，isolated 为 true），默认原目录
     interrupt  {"run_id"}：运行中则中断；排队中则取消排队
-    message    {"run_id", "text"}：追加一句话（运行中排队或直送，已结束则恢复）
-    resume     {"run_id", "text"?}：恢复被中断或已结束的运行（用助手原生会话接着跑；目录被占用时同样排队）。
+    message    {"run_id", "text", "model"?, "effort"?}：追加一句话（运行中排队或直送，已结束则恢复）
+    resume     {"run_id", "text"?, "model"?, "effort"?}：恢复被中断或已结束的运行（用助手原生会话接着跑；目录被占用时同样排队）。
                工作台重启时仍在运行的会话被标为已中断（restart_interrupted 为 true），可一键恢复
 
 实时事件走 /ws/events：agent_event（一条助手事件）、run_state（运行状态）、run_notice（结束或提问，供浏览器通知）。
@@ -41,6 +41,17 @@ def builtin_runner(http_server) -> BuiltinRunner:
                 raise RunError("工作台正在关闭")
             runner = http_server.builtin_runner = BuiltinRunner(store_runtime(http_server), DATA_DIR, port=PORT)
         return runner
+
+
+def _next_options(body: Dict[str, Any]) -> Dict[str, str]:
+    """message / resume 可选的 model、effort：没给就不改，给了（含空串）就作为之后各轮的设置。"""
+    chosen = {}
+    for key in ("model", "effort"):
+        if key in body:
+            if not isinstance(body[key], str):
+                raise RunError(f"{key} 必须是文字")
+            chosen[key] = body[key]
+    return chosen
 
 
 def _text(body: Dict[str, Any], key: str) -> str:
@@ -113,7 +124,7 @@ class RunRoutes:
         if action == "interrupt":
             return {"run": runner.interrupt(run_id)}
         if action == "message":
-            return {"run": runner.send(run_id, _text(body, "text"))}
+            return {"run": runner.send(run_id, _text(body, "text"), **_next_options(body))}
         if action == "resume":
-            return {"run": runner.resume(run_id, _text(body, "text"))}
+            return {"run": runner.resume(run_id, _text(body, "text"), **_next_options(body))}
         raise RunError("不支持的操作")

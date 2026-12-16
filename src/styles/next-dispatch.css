@@ -412,6 +412,8 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
+  /* 打开运行时把列表底部滚进页面可视区，不能停在手机底栏下面 */
+  scroll-margin-bottom: calc(var(--next-tabbar-height, 64px) + 16px);
 }
 
 .next-dispatch-event-row {
@@ -435,6 +437,96 @@
   border-bottom: 0;
   background-color: var(--next-lilac-soft, rgb(var(--c-attention-soft)));
   color: var(--next-lilac-text, rgb(var(--c-attention)));
+}
+
+/* === 对话气泡：用户靠右，助手靠左；思考、工具、系统事件不做气泡 === */
+.next-dispatch-bubble-row {
+  display: flex;
+  padding: 6px 0;
+  font-size: var(--next-text-base, 0.9375rem);
+  line-height: var(--next-leading-base, 1.6);
+}
+
+.next-dispatch-bubble-row.is-user {
+  justify-content: flex-end;
+}
+
+.next-dispatch-bubble-row.is-assistant {
+  justify-content: flex-start;
+}
+
+.next-dispatch-bubble {
+  min-width: 0;
+  max-width: min(85%, 46rem);
+  padding: 10px 14px;
+  border-radius: var(--next-radius-lg, 18px);
+  border: 1px solid var(--next-border-panel, var(--next-border-subtle));
+  overflow-wrap: anywhere;
+}
+
+.next-dispatch-bubble-row.is-user .next-dispatch-bubble {
+  border-end-end-radius: var(--next-radius-sm, 8px);
+  border-color: transparent;
+  background-color: var(--next-status-in-progress-bg, var(--next-bg-fill));
+  color: var(--next-status-in-progress-text, var(--next-text-primary));
+}
+
+.next-dispatch-bubble-row.is-assistant .next-dispatch-bubble {
+  border-end-start-radius: var(--next-radius-sm, 8px);
+  background-color: var(--next-bg-surface-soft, var(--next-bg-fill));
+  color: var(--next-text-primary, rgb(var(--c-ink)));
+}
+
+.next-dispatch-bubble-label {
+  display: block;
+  font-size: var(--next-text-xs, 0.8125rem);
+  line-height: var(--next-leading-xs, 1.45);
+  font-weight: 700;
+  color: inherit;
+  opacity: 0.85;
+}
+
+.next-dispatch-process {
+  padding: 4px 0;
+}
+
+.next-dispatch-process-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* === 模型与额度条 === */
+.next-dispatch-model-bar {
+  display: grid;
+  gap: 8px;
+}
+
+.next-dispatch-model-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: var(--next-text-xs, 0.8125rem);
+  line-height: var(--next-leading-xs, 1.45);
+  color: var(--next-text-secondary, rgb(var(--c-ink-secondary)));
+}
+
+.next-dispatch-model-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.next-dispatch-model-switch .next-dispatch-model-select {
+  flex: 1 1 9rem;
+  width: auto;
+  max-width: 16rem;
+}
+
+.next-dispatch-composer-footer > .next-dispatch-pending-note {
+  margin-right: auto;
 }
 
 .next-dispatch-event-icon {
