@@ -64,7 +64,7 @@ function CollectRowView({ row, detail, busy, analyzing, openingPath, previewingP
   const when = formatMoment(run ? run.finished_at || run.started_at : log?.window?.end || log?.mtime, tz);
   const count = run?.outcomes ? run.outcomes.messages : log?.messages;
   const meta = [
-    count ? `${count} 条消息` : log ? "消息数未记录" : "",
+    typeof count === "number" ? `${count} 条消息` : log ? "消息数未记录" : "",
     log?.chats_count ? `${log.chats_count} 个会话` : "",
     log ? (log.analyzed ? "已分析" : "未分析") : "",
   ].filter(Boolean).join(" · ");
@@ -116,7 +116,7 @@ export function NextInboxImport({ open, overview, setup, refresh, openSettings, 
     ? `正在分析 · ${wechat.analysis.progress.total > 1 ? `第 ${Math.min(wechat.analysis.progress.completed + 1, wechat.analysis.progress.total)}/${wechat.analysis.progress.total} 批 · ` : ""}${analysisStageText(wechat.analysis.stage)}`
     : "正在准备分析…";
   const errorText = wechat.collectionStart.error || wechat.archiveList.error || wechat.analysisStart.error || wechat.jobError || wechat.progressUndo.error || wechat.detailLoad.error || wechat.previewLoad.error;
-  const rows = runs ? mergeCollectRows(runs.recent_runs, wechat.logs ?? []) : [];
+  const rows = mergeCollectRows(runs?.recent_runs ?? [], wechat.logs ?? []);
   const analysisFailed = wechat.analysis?.state === "finished" && wechat.analysis.result?.ok === false && wechat.analysis.result.status !== "cancelled";
   const retryPath = wechat.analysis?.archive;
   const reveal = (selector: string) => requestAnimationFrame(() => revealElement(rootRef.current?.querySelector(selector)));
@@ -221,7 +221,7 @@ export function NextInboxImport({ open, overview, setup, refresh, openSettings, 
           <h3 className="next-inbox-subtitle">近期采集</h3>
           <NextButton size="sm" variant="ghost" disabled={wechat.archiveList.busy} onClick={() => void wechat.loadLogs()}>{wechat.archiveList.busy ? "刷新中…" : "刷新"}</NextButton>
         </div>
-        {runs && !rows.length && <NextEmpty>暂无采集记录。</NextEmpty>}
+        {!rows.length && (runs || wechat.logs) && <NextEmpty>暂无采集记录。</NextEmpty>}
         {rows.map(row => <CollectRowView key={row.key} row={row} detail={wechat.detail} busy={wechat.detailLoad.busy || wechat.previewLoad.busy} analyzing={wechat.analyzing}
           openingPath={wechat.detailLoad.operation} previewingPath={wechat.previewLoad.operation} open={openResult} analyze={wechat.previewAnalysis}
           overview={overview} hideReason={row.run?.run_id === lastRun?.run_id && !wechat.collecting} />)}

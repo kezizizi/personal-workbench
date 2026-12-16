@@ -155,8 +155,8 @@ export function useNextWechat(active: boolean, refresh: () => Promise<void>, ope
   const loadLogsRef = useRef<(() => Promise<unknown>) | undefined>(undefined);
   loadLogsRef.current = () => archiveList.run(async () => { setLogs((await api.wechatLogs()).logs); });
   useEffect(() => { // 打开微信采集页、或有新一轮采集结束时，自动读取近期归档，合并列表不必再手动点
-    if (active && runs) void loadLogsRef.current?.();
-  }, [active, !!runs, latestRunId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (active) void loadLogsRef.current?.();
+  }, [active, latestRunId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const collecting = collectionStart.busy || !!collectionId || !!runs?.active_runs.length;
   const analyzing = analysisStart.busy || !!analysisId;

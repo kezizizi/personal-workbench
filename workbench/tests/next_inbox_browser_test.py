@@ -581,20 +581,24 @@ def run_suite(shots_dir: Path | None = None):
                 _run("run-dddddddddddddddddddddddddddddddd", "success", "brief"),
                 _run("run-ffffffffffffffffffffffffffffffff", "failed", "history",
                      [{"stage": "history", "state": "failed", "error_detail": "读取示例群历史消息超时"}],
-                     started_at="2026-12-09T09:29:00", finished_at="2026-12-09T09:30:00", outcomes=None)])
+                     started_at="2026-12-09T09:29:00", finished_at="2026-12-09T09:30:00", outcomes=None),
+                _run("run-gggggggggggggggggggggggggggggggg", "success", "brief", started_at="2026-12-08T09:29:00", finished_at="2026-12-08T09:30:00",
+                     outcomes={"messages": 0, "watermark_before": None, "watermark_after": "2026-12-11T09:30:00"})])
             page.emulate_media(reduced_motion="reduce")
             page.set_viewport_size({"width": 1280, "height": 900})
             page.reload(wait_until="networkidle")
             page.get_by_role("button", name="导入").click()
             drawer.get_by_role("tab", name="微信采集").click()
             rows = drawer.locator(".next-inbox-log")
-            expect(rows).to_have_count(3)
+            expect(rows).to_have_count(4)
             expect(rows.nth(0)).to_contain_text("2026-12-11 09:30")
             expect(rows.nth(0)).to_contain_text("成功")
             expect(rows.nth(1)).to_contain_text("2026-12-10 08:00")
             expect(rows.nth(1)).to_contain_text("已分析")
             expect(rows.nth(2)).to_contain_text("失败")
             expect(rows.nth(2)).to_contain_text("读取示例群历史消息超时")
+            expect(rows.nth(3)).to_contain_text("0 条消息")  # a successful empty run keeps its zero count
+            expect(rows.nth(3)).not_to_contain_text("消息数未记录")
             expect(drawer.get_by_role("button", name="分析", exact=True)).to_have_count(2)
             if shots_dir:
                 page.screenshot(path=str(shots_dir / "drawer-wechat-merged-1280.png"))
