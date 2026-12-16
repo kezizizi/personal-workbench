@@ -361,6 +361,8 @@ class EndpointProfiles:
             existing = self.document.get("profiles", {}).get(profile)
             if existing is None:
                 raise KeyError(profile)
+            if self.document.get("active") == profile and not PLATFORMS[platform].get("executable"):
+                raise ValueError("已生效档案不能改为未接入本机执行的平台")
             updated = {**self.document, "profiles": {
                 **self.document.get("profiles", {}),
                 profile: {**existing, "label": label, "platform": platform, "base_url": base_url,
