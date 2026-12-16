@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, BadgeCheck, Brain, CircleHelp, FileEdit, FlaskConical, GitBranch, MessageSquare, Play, RotateCcw, Send, Square, User, Wrench } from "lucide-react";
 import { api } from "@/lib/api";
 import type { AgentEvent, AgentRun, RunState } from "@/lib/apiTypes";
+import { mergeTimelineEvents } from "@/lib/dispatchDeskHelpers";
 import { Badge, Button, Textarea } from "@/components/ui";
+import { Markdown } from "./AssistantPanels";
 import { Notice, useAction } from "./shared";
 
 const runStates: Record<RunState, { label: string; tone: "info" | "success" | "danger" | "attention" }> = {
@@ -50,9 +52,9 @@ export function EventRow({ event, openRun }: { event: AgentEvent; openRun?: (run
         : <Text>{event.text}</Text>}
     </Row>;
     case "thinking": return <Row event={event} icon={<Brain size={size} />} label="思考">
-      <details><summary className="cursor-pointer text-muted-foreground">{(event.text || "").slice(0, 60)}</summary><Text>{event.text}</Text></details>
+      <details><summary className="cursor-pointer text-muted-foreground">{(event.text || "").slice(0, 60)}</summary><Markdown content={event.text || ""} /></details>
     </Row>;
-    case "message": return <Row event={event} icon={<MessageSquare size={size} />} label="助手"><Text>{event.text}</Text></Row>;
+    case "message": return <Row event={event} icon={<MessageSquare size={size} />} label="助手"><Markdown content={event.text || ""} /></Row>;
     case "tool_call": return event.summary || event.tool
       ? <Row event={event} icon={<Wrench size={size} />} label={`调用工具 · ${event.tool || ""}`}>
         {event.summary && <code className="block truncate text-xs" title={event.summary}>{event.summary}</code>}</Row>
@@ -67,10 +69,10 @@ export function EventRow({ event, openRun }: { event: AgentEvent; openRun?: (run
       <code className="block truncate text-xs" title={event.command}>{event.command}</code>
       {event.text && <details><summary className="cursor-pointer text-xs text-muted-foreground">输出</summary><Text>{event.text}</Text></details>}
     </Row>;
-    case "question": return <Row event={event} icon={<CircleHelp size={size} />} tone="text-attention" label="助手向你提问"><Text>{event.text}</Text></Row>;
+    case "question": return <Row event={event} icon={<CircleHelp size={size} />} tone="text-attention" label="助手向你提问"><Markdown content={event.text || ""} /></Row>;
     case "turn_ended": return <Row event={event} icon={<BadgeCheck size={size} />}
       tone={event.interrupted ? "text-attention" : event.ok ? "text-success" : "text-danger"}
-      label={event.interrupted ? "已中断" : event.ok ? "结论" : "本轮失败"}>{event.text && <Text>{event.text}</Text>}</Row>;
+      label={event.interrupted ? "已中断" : event.ok ? "结论" : "本轮失败"}>{event.text && (event.ok && !event.interrupted ? <Markdown content={event.text} /> : <Text>{event.text}</Text>)}</Row>;
     case "queued": return <Row event={event} icon={<AlertTriangle size={size} />} tone="text-attention" label="排队中"><Text>{event.text}</Text></Row>;
     case "error": return <Row event={event} icon={<AlertTriangle size={size} />} tone="text-danger" label="错误"><Text>{event.text}</Text></Row>;
     default: return null;
@@ -120,7 +122,7 @@ export function RunTimeline({ run, events, reload, openRun }: {
     {run.error && run.state !== "running" && <Notice error>{run.error}</Notice>}
     {action.error && <Notice error>{action.error}</Notice>}
     <ol data-feature="DISPATCH-05.05" aria-label="事件时间线" className="max-h-scroll min-w-0 divide-y divide-border overflow-auto">
-      {events.map(event => <EventRow key={event.seq} event={event} openRun={openRun} />)}
+      {mergeTimelineEvents(events).map(event => <EventRow key={event.seq} event={event} openRun={openRun} />)}
       {!events.length && <li className="py-2 text-sm text-muted-foreground">等待助手的第一条事件…</li>}
       <li ref={end} aria-hidden />
     </ol>

@@ -65,7 +65,7 @@ export function WorkbenchOverlays({ overlay, close, overview, setup, createTab, 
     </NextDrawer>;
   }
   if (shellNext && overlay === "palette") {
-    return <NextDialog key={overlay} title={definition.title} onClose={close} wide data-feature="SHELL-02.02 SHELL-04.01">
+    return <NextDialog key={overlay} title={definition.title} onClose={close} wide className="next-modal-dialog-palette" data-feature="SHELL-02.02 SHELL-04.01">
       <NextCommandPalette view={view} cardId={cardId} routeTab={routeTab} refresh={refresh} />
     </NextDialog>;
   }

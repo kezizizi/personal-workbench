@@ -171,14 +171,29 @@
 }
 
 /* --- 命令面板 --- */
+.nov-palette {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .nov-log {
   display: grid;
   align-content: start;
   gap: 10px;
-  max-height: min(46dvh, 420px);
-  min-height: 96px;
+  max-height: min(60dvh, 560px);
+  min-height: 240px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
   padding: 2px;
+}
+
+.nov-palette .nov-log {
+  flex: 1 1 auto;
+  min-height: 280px;
+  max-height: none;
 }
 
 .nov-turn {

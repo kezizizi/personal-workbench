@@ -406,7 +406,7 @@ def discover_wechat():
             document = load_json(cfg_path)
             value = document.get("cli_path", document.get("wechat_cli", ""))
             if value:
-                candidates.append(_expand_path(value, DATA_DIR))
+                candidates.append(_expand_path(value, DATA_DIR, allow_external_reparse=True))
         except (OSError, ValueError, AttributeError, TypeError):
             pass
     for path in candidates:

@@ -122,7 +122,7 @@ export function NextCommandPalette({ view, cardId, routeTab, refresh }: { view: 
 
   const reason = "message-send-reason";
   const clearReason = "chat-clear-reason";
-  return <div className="nov-stack">
+  return <div className="nov-stack nov-palette">
     <div className="nov-row">
       <InboxTag tone={model ? "success" : "muted"}>{model || "模型未配置"}</InboxTag>
       <div className="nov-row nov-push">
@@ -162,7 +162,7 @@ export function NextCommandPalette({ view, cardId, routeTab, refresh }: { view: 
       <div ref={bottomRef} />
     </div>
     <form className="nov-form" onSubmit={event => { event.preventDefault(); send(); }}>
-      <textarea data-feature="SHELL-04.02" className="next-field-textarea" value={message} onChange={event => setMessage(event.target.value)} rows={3} maxLength={4000}
+      <textarea data-feature="SHELL-04.02" className="next-field-textarea" value={message} onChange={event => setMessage(event.target.value)} rows={4} maxLength={4000}
         aria-label="消息" placeholder="问点什么，或说一件要记的事…" aria-describedby={!message.trim() ? reason : undefined}
         onKeyDown={event => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(); } }} />
       <div className="nov-row nov-end">

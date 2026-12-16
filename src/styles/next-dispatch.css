@@ -408,8 +408,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 28rem;
+  max-height: min(62dvh, 44rem);
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
 }
 
 .next-dispatch-event-row {
@@ -467,7 +469,21 @@
 .next-dispatch-event-text {
   margin: 2px 0 0;
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.next-dispatch-event-md {
+  margin-top: 4px;
+  min-width: 0;
+}
+
+.next-dispatch-event-md .nov-md {
+  overflow-wrap: break-word;
+}
+
+.next-dispatch-event-md .nov-md a,
+.next-dispatch-event-md .nov-md code {
+  overflow-wrap: anywhere;
 }
 
 .next-dispatch-event-code {

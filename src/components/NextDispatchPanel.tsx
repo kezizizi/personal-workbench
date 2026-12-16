@@ -297,7 +297,7 @@ export function NextDispatchPanel({
   const online = onlinePreference ?? Boolean(modelConfigured);
   const unsupported = orca ? undefined : targets.find((target) => !BUILTIN_AGENTS.includes(target.name));
 
-  const { statuses, loading: statusLoading } = useAssistantStatus(
+  const { statuses, loading: statusLoading, reload: reloadStatus } = useAssistantStatus(
     displayTargets.map((target) => target.name),
     orca ? "orca" : undefined,
   );
@@ -353,7 +353,12 @@ export function NextDispatchPanel({
       orca && !model
         ? ""
         : options[target.name]?.effort ?? (provider || orca ? "" : target.default_effort ?? "");
-    const models = provider ? Object.keys(statuses[target.name]?.models || {}) : target.models || [];
+    const providerModels = Object.keys(statuses[target.name]?.models || {});
+    const models = provider
+      ? checked || providerModels.length
+        ? providerModels
+        : target.models || []
+      : target.models || [];
     const efforts =
       orca && (!model || target.name === "Antigravity")
         ? []
@@ -810,16 +815,48 @@ export function NextDispatchPanel({
 
                   {hasAssistantStatus(target.name) && (
                     <div className="next-dp-quota-line">
-                      {statusLoading && !status
-                        ? "正在核实额度…"
-                        : status?.quota.length
-                          ? status.quota
-                              .map(
-                                (quota) =>
-                                  `${quota.label} · 剩余 ${Math.round(quota.remaining)}%`,
-                              )
-                              .join(" · ")
-                          : "额度未接入"}
+                      <span className="next-dp-quota-text">
+                        {statusLoading && !status
+                          ? "正在核实额度…"
+                          : status?.quota.length
+                            ? status.quota
+                                .map(
+                                  (quota) =>
+                                    `${quota.label} · 剩余 ${Math.round(quota.remaining)}%`,
+                                )
+                                .join(" · ")
+                            : status?.endpoint
+                              ? [
+                                  `${status.endpoint.label}${status.endpoint.model ? ` · ${status.endpoint.model}` : ""}`,
+                                  status.endpoint.balance.available
+                                    ? status.endpoint.balance.lines
+                                        .map((line) => `${line.label} ${line.unit ? `${line.unit} ` : ""}${Number.isInteger(line.amount) ? line.amount : line.amount.toFixed(2)}`)
+                                        .join(" · ")
+                                    : `余额未知${status.endpoint.balance.error ? `（${status.endpoint.balance.error}）` : ""}`,
+                                ].join(" · ")
+                              : status?.error
+                                ? status.error
+                                : "额度未接入"}
+                      </span>
+                      {target.name === "DeepSeek" && (
+                        <a className="next-dp-quota-action" href="#/settings/models">
+                          修改模型/平台
+                        </a>
+                      )}
+                      {!statusLoading && (
+                        <button
+                          type="button"
+                          className="next-dp-quota-action"
+                          onClick={() => {
+                            void api
+                              .refreshAssistantAccount({ action: "refresh", agent: target.name })
+                              .catch(() => undefined)
+                              .finally(() => reloadStatus());
+                          }}
+                        >
+                          刷新
+                        </button>
+                      )}
                     </div>
                   )}
                 </li>

@@ -200,6 +200,8 @@ export const api = {
     apiPost<SwitchResult>(assistantAccounts, body),
   saveEndpointProfile: (body: { action: "save"; label: string; platform: string; base_url: string; model: string; key: string }) =>
     apiPost(endpointProfiles, body),
+  updateEndpointProfile: (body: { action: "update"; profile: string; label: string; platform: string; base_url: string; model: string; key: string }) =>
+    apiPost(endpointProfiles, body),
   removeEndpointProfile: (body: { action: "remove"; profile: string }) => apiPost(endpointProfiles, body),
   switchEndpointProfile: (body: { action: "switch"; profile: string; confirmation?: Preview }) =>
     apiPost<Preview & { switched: boolean }>(endpointProfiles, body),

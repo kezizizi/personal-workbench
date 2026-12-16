@@ -94,7 +94,7 @@ export function CommandPalette({ view, cardId, refresh }: { view: string; cardId
     </>}
     {!cardId && <Button size="sm" variant="secondary" className="justify-self-start" disabled={action.busy}
       onClick={() => send("帮我设置微信采集范围。先问我各类会话里的角色和应如何处理，再给出一组规则供我确认。")}>设置微信采集范围</Button>}
-    <ScrollArea className="grid max-h-scroll gap-3" aria-label="对话">
+    <ScrollArea className="grid min-h-[320px] max-h-[60dvh] gap-3" aria-label="对话">
       {!turns.length && !thinking && <Notice>直接说想做的事，例如“下周三下午三点组会”。助手只会给出提议卡，由你决定是否应用。</Notice>}
       {turns.slice(-30).map((turn, index) => <article className="grid gap-2 rounded-md bg-secondary p-3" key={index}>
         <span className="text-xs font-semibold text-ink-secondary">{turn.role === "user" ? "你" : "助手"}</span>
@@ -109,7 +109,7 @@ export function CommandPalette({ view, cardId, refresh }: { view: string; cardId
       <div ref={bottomRef} />
     </ScrollArea>
     <form className="grid gap-2" onSubmit={event => { event.preventDefault(); send(); }}>
-      <Textarea value={message} onChange={event => setMessage(event.target.value)} rows={3} maxLength={4000} aria-label="消息" placeholder="问点什么，或说一件要记的事…"
+      <Textarea value={message} onChange={event => setMessage(event.target.value)} rows={4} maxLength={4000} aria-label="消息" placeholder="问点什么，或说一件要记的事…"
         onKeyDown={event => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); send(); } }} />
       <Button type="submit" className="justify-self-end" disabled={action.busy || !message.trim()}><Send className="size-4" />发送</Button>
     </form>

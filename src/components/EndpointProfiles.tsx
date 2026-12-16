@@ -16,6 +16,7 @@ const money = (line: BalanceLine) =>
  */
 export function DeepSeekEndpoints() {
   const [snapshot, setSnapshot] = useState<Snapshot>();
+  const [editing, setEditing] = useState<string>();
   const [label, setLabel] = useState("");
   const [platform, setPlatform] = useState("deepseek");
   const [baseUrl, setBaseUrl] = useState("");
@@ -32,9 +33,23 @@ export function DeepSeekEndpoints() {
     await load();
   });
 
+  const resetForm = () => {
+    setEditing(undefined);
+    setLabel("");
+    setPlatform("deepseek");
+    setBaseUrl("");
+    setModel("");
+    setKey("");
+  };
+
   const save = () => run(async () => {
-    await api.saveEndpointProfile({ action: "save", label, platform, base_url: baseUrl, model, key });
-    setLabel(""); setBaseUrl(""); setModel(""); setKey("");
+    if (editing) {
+      await api.updateEndpointProfile({ action: "update", profile: editing, label, platform, base_url: baseUrl, model, key });
+    } else {
+      await api.saveEndpointProfile({ action: "save", label, platform, base_url: baseUrl, model, key });
+    }
+    resetForm();
+    window.dispatchEvent(new Event("assistant-account-changed"));
   });
 
   const activate = (profile: string, confirmation?: Preview) => run(async () => {
@@ -60,6 +75,15 @@ export function DeepSeekEndpoints() {
           {profile.label} · {profile.platform_label}
           {profile.executable ? "" : "（该平台未接入本机执行）"}
         </span>
+        <Button size="sm" variant="ghost" disabled={action.busy || !!pending}
+          onClick={() => {
+            setEditing(profile.id);
+            setLabel(profile.label);
+            setPlatform(profile.platform);
+            setBaseUrl(profile.base_url);
+            setModel(profile.model);
+            setKey("");
+          }}>编辑</Button>
         {profile.active ? <span className="text-xs text-muted-foreground">已生效</span> : <>
           {profile.executable
             ? <Button size="sm" variant="secondary" disabled={action.busy || !!pending}
@@ -112,10 +136,11 @@ export function DeepSeekEndpoints() {
       <div className="flex flex-wrap gap-2">
         <Input aria-label="默认模型" placeholder="默认模型（可留空）" value={model}
           onChange={event => setModel(event.target.value)} />
-        <Input aria-label="API 密钥" type="password" autoComplete="off" placeholder="API 密钥"
+        <Input aria-label="API 密钥" type="password" autoComplete="off" placeholder={editing ? "留空则保留原密钥" : "API 密钥"}
           value={key} onChange={event => setKey(event.target.value)} />
         <Button type="submit" size="sm" variant="secondary"
-          disabled={action.busy || !!pending || !label.trim()}>保存平台档案</Button>
+          disabled={action.busy || !!pending || !label.trim()}>{editing ? "保存修改" : "保存平台档案"}</Button>
+        {editing && <Button type="button" size="sm" variant="ghost" disabled={action.busy} onClick={resetForm}>取消编辑</Button>}
       </div>
       <p className="text-xs text-muted-foreground">
         密钥用 DPAPI 密封在本机；余额按各平台自己的接口查，查不到就写明原因。硅基流动等平台本机执行尚未接入，档案会保存但不参与派单。

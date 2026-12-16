@@ -21,12 +21,14 @@ import type { AgentEvent, AgentRun } from "@/lib/apiTypes";
 import {
   disabledSendReason,
   isDuplicateAssignmentPrompt,
+  mergeTimelineEvents,
   runStateLabels,
   stepLabels,
   type PendingRunAction,
 } from "@/lib/dispatchDeskHelpers";
 import type { Project } from "@/lib/model";
 import { matchAssistantIcon } from "./NextBoardStatus";
+import { NextMarkdown } from "./NextOverlays";
 import { Notice, useAction } from "./shared";
 import { NextButton, NextDisabledReason, NextDisclosure } from "./next-ui";
 
@@ -163,7 +165,11 @@ function NextEventItem({
           }
           label={`分工${assignmentStates[event.state || ""] || "结束"} · ${event.agent || "助手"}`}
         >
-          {event.text && <p className="next-dispatch-event-text">{event.text}</p>}
+          {event.text && (
+            <div className="next-dispatch-event-md">
+              <NextMarkdown content={event.text ?? ""} />
+            </div>
+          )}
           {openAssignment}
         </EventRow>
       );
@@ -213,7 +219,9 @@ function NextEventItem({
             openLabel="收起思考"
             className="next-dispatch-event-details"
           >
-            <p className="next-dispatch-event-text">{event.text}</p>
+            <div className="next-dispatch-event-md">
+              <NextMarkdown content={event.text ?? ""} />
+            </div>
           </ToggleDetails>
         </EventRow>
       );
@@ -221,7 +229,9 @@ function NextEventItem({
     case "message":
       return (
         <EventRow event={event} icon={<MessageSquare size={size} />} label="助手">
-          <p className="next-dispatch-event-text">{event.text}</p>
+          <div className="next-dispatch-event-md">
+            <NextMarkdown content={event.text ?? ""} />
+          </div>
         </EventRow>
       );
     case "tool_call":
@@ -300,7 +310,9 @@ function NextEventItem({
           isQuestion
           label="助手向你提问"
         >
-          <p className="next-dispatch-event-text">{event.text}</p>
+          <div className="next-dispatch-event-md">
+            <NextMarkdown content={event.text ?? ""} />
+          </div>
         </EventRow>
       );
     case "turn_ended":
@@ -311,7 +323,15 @@ function NextEventItem({
           tone={event.interrupted ? "attention" : event.ok ? "success" : "danger"}
           label={event.interrupted ? "已中断" : event.ok ? "结论" : "本轮失败"}
         >
-          {event.text && <p className="next-dispatch-event-text">{event.text}</p>}
+          {event.text && (
+            event.ok && !event.interrupted ? (
+              <div className="next-dispatch-event-md">
+                <NextMarkdown content={event.text ?? ""} />
+              </div>
+            ) : (
+              <p className="next-dispatch-event-text">{event.text}</p>
+            )
+          )}
         </EventRow>
       );
     case "queued":
@@ -379,8 +399,8 @@ export function NextRunTimeline({
   const sendDisabled = Boolean(sendReason);
   const avatar = matchAssistantIcon(run.agent);
 
-  const visibleEvents = events.filter(
-    (event) => !isDuplicateAssignmentPrompt(run, event),
+  const visibleEvents = mergeTimelineEvents(
+    events.filter((event) => !isDuplicateAssignmentPrompt(run, event)),
   );
 
   const runAction = (kind: Exclude<PendingRunAction, null>, task: () => Promise<void>) => {

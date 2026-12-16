@@ -77,7 +77,7 @@ if ($listeners.Count -eq 0 -or $Restart) {
     }
 }
 
-for ($i = 0; $i -lt 20; $i++) {
+for ($i = 0; $i -lt 40; $i++) {
     try {
         $health = Invoke-RestMethod "$url/api/health" -TimeoutSec 2
         if ($health.ok -and $health.mode -eq $settings.mode -and $health.profile -eq $settings.profile -and $health.port -eq $port) {

@@ -247,9 +247,32 @@
 }
 
 .next-dp-quota-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
   font-size: var(--next-text-xs);
   color: var(--next-text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.next-dp-quota-text {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.next-dp-quota-action {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--next-accent-text);
+  font-size: var(--next-text-xs);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.next-dp-quota-action:hover {
+  text-decoration: underline;
 }
 
 /* === Orca 配置区 === */

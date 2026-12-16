@@ -13,6 +13,7 @@ export type AssistantStatus = {
   supported?: boolean;
   slot_digest?: string;
   slot_source?: string;
+  endpoint?: Profile;
 };
 
 export type SwitchPreview = {
