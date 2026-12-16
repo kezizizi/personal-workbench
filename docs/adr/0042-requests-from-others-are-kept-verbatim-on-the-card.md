@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, landing and prompt rules amended by ADR 0051
 ---
 
 # 42. Requests, tasks and feedback from other people are kept verbatim on the card

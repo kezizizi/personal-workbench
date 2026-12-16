@@ -80,20 +80,3 @@ def clip_source_text(text: str, limit: int = SOURCE_TEXT_LIMIT) -> str:
         kept.append(line)
         size += len(line) + 1
     return "\n".join(kept).rstrip() + "\n" + TRUNCATED_NOTE
-
-
-def background_with_source(background: str, source_text: str) -> str:
-    """新卡背景：已有的概括在前，“原文”段落在后。"""
-    clipped = clip_source_text(source_text)
-    if not clipped:
-        return background
-    return "\n\n".join(part for part in (background, "原文：\n" + clipped) if part)
-
-
-def progress_with_source(progress: str, source_text: str) -> str:
-    """追加的进展：摘要在前，原文引用块在后（每行带发言人与时间）。"""
-    clipped = clip_source_text(source_text)
-    if not clipped:
-        return progress
-    quote = "\n".join(f"> {line}" for line in clipped.splitlines())
-    return f"{progress}\n{quote}" if progress else quote

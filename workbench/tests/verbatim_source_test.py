@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#81 / ADR 0042：他人提出的要求原文照抄进卡片（分析校验、落卡、派单简报）。
+"""#81 / ADR 0042、0051：原文（source_text）在分析时校验并留在候选上供核对，不再落进卡片、日程或进展。
 
 夹具全部合成；只用临时目录里的隔离 Store，不碰真实数据目录。
 """
@@ -95,11 +95,13 @@ class Analysis(unittest.TestCase):
         missing, = analyze([{k: v for k, v in proposal().items() if k != "source_text"}])["proposals"]
         self.assertTrue(missing["source_text_unmatched"])
 
-    def test_prompt_demands_verbatim_quotes_and_the_source_text_field(self):
+    def test_prompt_forbids_pasting_chat_but_demands_concrete_detail(self):
         context = {"actor": "我", "now_str": "2030-01-06 10:00", "existing_cards": [], "existing_cal": [],
                    "existing_tasks": []}
         prompt = llm_service._proposal_prompt(context, "微信增量采集记录", "\n".join(LINES))
-        self.assertIn("逐字保留原话", prompt)
+        self.assertNotIn("逐字保留原话", prompt)
+        self.assertIn("不要粘贴聊天原话", prompt)
+        self.assertIn("不得泛化", prompt)
         self.assertIn('"source_text"', prompt)
 
     def test_batches_merge_into_one_matter_with_deduped_time_ordered_source(self):
@@ -149,44 +151,44 @@ class Landing(unittest.TestCase):
         self.assertFalse(view["source_text_unmatched"])
         self.assertTrue(self.register(source_text=["编造"], summary="另一件事", goal="另一个目标")["source_text_unmatched"])
 
-    def test_new_card_background_keeps_the_summary_then_the_verbatim_section(self):
+    def test_new_card_background_is_the_summary_without_chat_lines(self):
         view = self.register(kind="task")
         _, result, _ = self.store.confirm_candidate(view["id"], view["revision"], {"action": "entry"})
         entry = self.store.get_calendar_entry(result["id"])
         promoted, _ = self.store.create_card_from_entry(entry["id"], None, entry["revision"], Actor(source="test"))
         background = self.store.get_card(promoted["card_id"])["background"]
         self.assertIn("老师反馈", background)
-        self.assertIn("\n\n原文：\n", background)
+        self.assertNotIn("原文：", background)
         for line in (FEEDBACK, REPLY, FOLLOW):
-            self.assertIn(line, background)
+            self.assertNotIn(line, background)
 
-    def test_append_progress_is_summary_plus_quote_block(self):
+    def test_append_progress_is_the_summary_only(self):
         card, _ = self.store.create_card({"name": "论文修改"}, Actor(source="test"))
         view = self.register(mode="append", target_project_id=card["id"], goal="补对照组")
         _, result, _ = self.store.confirm_candidate(
             view["id"], view["revision"], {"action": "append", "card_id": card["id"]})
         entry = self.store.get_card(card["id"])["progress"][-1]
-        self.assertIn("补对照组\n> " + FEEDBACK + "\n> " + REPLY + "\n> " + FOLLOW, entry)
+        self.assertTrue(entry.endswith(" 补对照组"), entry)
+        self.assertNotIn("> ", entry)
+        self.assertNotIn(FEEDBACK, entry)
 
-    def test_edited_source_text_is_what_lands_and_is_cut_when_too_long(self):
+    def test_source_text_sent_with_a_confirmation_does_not_land_either(self):
         view = self.register(kind="task")
         edited = FEEDBACK + "\n我补充：以老师口头说的为准"
         _, result, _ = self.store.confirm_candidate(
             view["id"], view["revision"], {"action": "entry", "source_text": edited})
         notes = self.store.get_calendar_entry(result["id"])["notes"]
-        self.assertIn("我补充：以老师口头说的为准", notes)
-        self.assertNotIn(FOLLOW, notes)
-        long_view = self.register(kind="task", summary="另一件", goal="另一个目标", source_text=[FEEDBACK])
-        huge = "\n".join(f"- [2030-01-06 11:{n % 60:02d}] 王老师: " + "字" * 100 for n in range(80))
-        _, result, _ = self.store.confirm_candidate(
-            long_view["id"], long_view["revision"], {"action": "entry", "source_text": huge})
-        self.assertTrue(self.store.get_calendar_entry(result["id"])["notes"].endswith("其余见归档）"))
+        self.assertNotIn("我补充", notes)
+        self.assertNotIn(FEEDBACK, notes)
+        # 候选自己仍保留原文，供收件箱核对
+        self.assertIn(FEEDBACK, self.store.get_candidate(view["id"])["source_text"])
 
-    def test_calendar_entry_notes_carry_the_source_too(self):
+    def test_calendar_entry_notes_do_not_carry_the_source(self):
         view = self.register(kind="task", mode="create")
         _, result, _ = self.store.confirm_candidate(view["id"], view["revision"], {"action": "entry"})
         notes = next(row for row in self.store.list_calendar_entries() if row["id"] == result["id"])["notes"]
-        self.assertIn("原文：\n" + FEEDBACK, notes)
+        self.assertNotIn("原文：", notes)
+        self.assertNotIn(FEEDBACK, notes)
 
     def test_candidate_without_source_lands_exactly_as_before(self):
         row, _ = self.store.create_candidate({"summary": "交材料", "kind": "task", "goal": "按时交", "background": "背景"},
@@ -194,7 +196,7 @@ class Landing(unittest.TestCase):
         _, result, _ = self.store.confirm_candidate(row["id"], row["revision"], {"action": "entry"})
         self.assertEqual(self.store.get_calendar_entry(result["id"])["notes"], "背景\n\n按时交")
 
-    def test_chain_from_model_answer_to_dispatch_brief_keeps_the_teachers_words(self):
+    def test_dispatch_brief_carries_the_summaries_not_the_chat_lines(self):
         view = self.register(kind="task")
         _, result, _ = self.store.confirm_candidate(view["id"], view["revision"], {"action": "entry"})
         entry = self.store.get_calendar_entry(result["id"])
@@ -204,15 +206,18 @@ class Landing(unittest.TestCase):
         as_project = lambda row: {**row, "name": row["name"], "completed": row["progress"]}  # noqa: E731
         brief = build_brief(as_project(card), scope, ["codex"], "codex", "", [], [], "orca", False, [], [], [], {"codex"})
         text = render_brief(brief, {})
-        self.assertIn(FEEDBACK, text)
-        self.assertIn(FOLLOW, text)
+        self.assertIn("老师反馈", text)
+        self.assertNotIn(FEEDBACK, text)
+        self.assertNotIn(FOLLOW, text)
         # 追加进展走另一条路径：进展写进卡片后同样进简报
         view2 = self.register(mode="append", target_project_id=card["id"], summary="补对照", goal="补对照组", evidence=REPLY, source_text=[FEEDBACK, REPLY])
         self.store.confirm_candidate(view2["id"], view2["revision"], {"action": "append", "card_id": card["id"]})
         card = self.store.get_card(card["id"])
         brief = build_brief(as_project(card), scope, ["codex"], "codex", "", [], [], "orca",
                             False, [], [], [], {"codex"})
-        self.assertIn("> " + FEEDBACK, render_brief(brief, {}))
+        text = render_brief(brief, {})
+        self.assertIn("补对照组", text)
+        self.assertNotIn(FEEDBACK, text)
 
 
 if __name__ == "__main__":
