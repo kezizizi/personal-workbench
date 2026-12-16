@@ -17,7 +17,7 @@ The Built-in Runner (ADR 0022) is the only non-Orca dispatch path. `/api/session
 | `GET /api/runs` | optional `?card_id=` or `?id=` | `200 { "runs": Run[] }` or `200 { "run": Run }` |
 | `GET /api/runs/events` | `?run_id=&after=` | `200 { "events": AgentEvent[] }` |
 | `POST /api/runs` | `{ "action": "start", "agent", "card_id", "workspace_dir", "prompt", "step_ids", "plan_mode", "model", "effort", "agents"?, "lead_agent"? }` | `200 { "run": Run }` |
-| `POST /api/runs` | `{ "action": "interrupt" \| "message" \| "resume", "run_id", "text"? }` | `200 { "run": Run }` |
+| `POST /api/runs` | `{ "action": "interrupt" \| "message" \| "resume", "run_id", "text"?, "model"?, "effort"? }` | `200 { "run": Run }` |
 
 - A single-assistant dispatch sends `agent`. A multi-assistant dispatch must send `agents` (at least two) and `lead_agent` (one of them); the run that starts is the Lead's (`role: "lead"`). The other members run as assignments the Lead starts with the `start_assignment` Workbench Tool (`role: "assignment"`, same `dispatch_id` as the Lead, `parent_run_id`, `instruction`).
 - When the Lead's process exits (done, failed) or the user interrupts it, assignments of the same dispatch that are still running are stopped automatically. The Lead's timeline records an `assignments_stopped` event and each stopped assignment's timeline ends with the reason.
