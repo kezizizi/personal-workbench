@@ -176,20 +176,45 @@ def _codex_status(command, env, cwd):
 
 
 def _agy_status(command, env, cwd):
-    def run(*args):
-        return subprocess.run([*command, *args], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
-                              capture_output=True, encoding="utf-8", errors="replace",
-                              timeout=20, check=True, **_hidden()).stdout
+    def start(*args):
+        return subprocess.Popen([*command, *args], env=env, cwd=cwd, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                encoding="utf-8", errors="replace", **_hidden())
+
+    def finish(proc, deadline):
+        remaining = max(0.1, deadline - time.monotonic())
+        try:
+            stdout, stderr = proc.communicate(timeout=remaining)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            raise
+        if proc.returncode != 0:
+            raise subprocess.CalledProcessError(proc.returncode, proc.args, output=stdout, stderr=stderr)
+        return stdout
 
     models = {}
     quota = []
     model_failure = ""
     quota_failure = ""
+    deadline = time.monotonic() + 20
 
-    def read_models():
-        nonlocal model_failure
+    models_proc = None
+    quota_proc = None
+    try:
+        models_proc = start("models")
+    except (OSError, subprocess.SubprocessError) as exc:
+        LOGGER.warning("Cannot read Antigravity models", exc_info=True)
+        model_failure = f"读取模型列表失败（{type(exc).__name__}）"
+    try:
+        quota_proc = start("usage", "--json")
+    except (OSError, subprocess.SubprocessError) as exc:
+        LOGGER.warning("Cannot read Antigravity quota", exc_info=True)
+        quota_failure = f"读取额度失败（{type(exc).__name__}）"
+
+    if models_proc is not None:
         try:
-            for line in run("models").splitlines():
+            for line in finish(models_proc, deadline).splitlines():
                 slug, sep, _ = line.partition("\t")
                 if sep and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", slug):
                     models[slug] = []
@@ -199,10 +224,9 @@ def _agy_status(command, env, cwd):
             LOGGER.warning("Cannot read Antigravity models", exc_info=True)
             model_failure = f"读取模型列表失败（{type(exc).__name__}）"
 
-    def read_quota():
-        nonlocal quota_failure
+    if quota_proc is not None:
         try:
-            result = json.loads(run("usage", "--json"))
+            result = json.loads(finish(quota_proc, deadline))
             if result.get("status") == "SUCCESS":
                 for group in result["command"]["data"]["groups"]:
                     for bucket in group["buckets"]:
@@ -216,13 +240,6 @@ def _agy_status(command, env, cwd):
         except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as exc:
             LOGGER.warning("Cannot read Antigravity quota", exc_info=True)
             quota_failure = f"读取额度失败（{type(exc).__name__}）"
-
-    t_models = threading.Thread(target=read_models, daemon=True)
-    t_quota = threading.Thread(target=read_quota, daemon=True)
-    t_models.start()
-    t_quota.start()
-    t_models.join()
-    t_quota.join()
 
     failures = [msg for msg in (model_failure, quota_failure) if msg]
     status = {"models": models, "models_known": bool(models), "quota": list(filter(None, quota))}
