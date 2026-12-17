@@ -12,7 +12,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from live_server import live_server, legacy_context, versions_context  # noqa: E402
+from live_server import live_server  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 AXE_PATH = ROOT / "node_modules" / "axe-core" / "axe.min.js"
@@ -139,22 +139,15 @@ def run_suite():
         browser = _launch_browser(p)
         try:
             base = f"http://127.0.0.1:{port}"
-            ctx = legacy_context(browser, viewport={"width": 1440, "height": 900})
+            ctx = browser.new_context(viewport={"width": 1440, "height": 900})
             page = ctx.new_page()
             console_errors: list[str] = []
             http_errors: list[str] = []
             _attach_error_listeners(page, console_errors, http_errors)
 
-            # 1. Enable board=next while shell=legacy (decoupling check)
-            page.goto(f"{base}/#/settings/interface", wait_until="networkidle")
-            board_group = page.get_by_role("radiogroup", name="看板界面版本")
-            board_next = board_group.get_by_role("radio", name="新版")
-            expect(board_next).to_be_enabled()
-            board_next.click()
-            expect(board_next).to_have_attribute("aria-checked", "true")
-
+            # 1. Open board directly
             page.goto(f"{base}/#/", wait_until="networkidle")
-            expect(page.locator(".ui-shell-next")).to_have_count(0)
+            expect(page.locator(".ui-shell-next")).to_be_visible()
             board_root = page.locator(".ui-board-next").first
             expect(board_root).to_be_visible()
 
@@ -263,14 +256,8 @@ def run_suite():
             status_select.select_option("blocked")
             expect(board_root.locator(".next-card-title")).to_have_count(1)
             status_select.select_option("")
-            _run_axe(page, "board-desktop-legacy-shell")
-            _assert_no_overflow(page, "board-desktop-legacy-shell")
-
-            # 3. Switch shell to next as well, verify axe-core on dialogs & mobile
-            page.goto(f"{base}/#/settings/interface", wait_until="networkidle")
-            page.get_by_role("radiogroup", name="导航框架界面版本").get_by_role("radio", name="新版").click()
-            page.goto(f"{base}/#/", wait_until="networkidle")
-            _run_axe(page, "board-desktop-next-shell")
+            _run_axe(page, "board-desktop")
+            _assert_no_overflow(page, "board-desktop")
 
             # BOARD-03.01 / BOARD-03.02 native <dialog> create card (no 日程与待办 tab)
             page.locator('[data-feature="BOARD-03.01"]').first.click()
@@ -303,7 +290,7 @@ def run_suite():
 
             # BOARD-05.04 open card from focus section
             board_root.locator('[data-feature="BOARD-05.04"]').first.click()
-            expect(page.get_by_role("article", name="行动卡编排")).to_be_visible()
+            expect(page.locator(".ui-card-next")).to_be_visible()
 
             # Mobile viewport 390x844
             page.set_viewport_size({"width": 390, "height": 844})
@@ -360,7 +347,7 @@ def run_setup_wizard_schedule_redirect():
     with live_server(_seed_incomplete) as (port, _data_dir, _scratch), sync_playwright() as p:
         browser = _launch_browser(p)
         try:
-            page = versions_context(browser, "next", viewport={"width": 1440, "height": 900}).new_page()  # 测新版看板上的首次设置向导
+            page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
             page.goto(f"http://127.0.0.1:{port}/#/", wait_until="networkidle")
             wizard = page.get_by_role("dialog", name="开始使用个人工作台")
             expect(wizard).to_be_visible()

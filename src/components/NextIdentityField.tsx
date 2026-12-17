@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import { identityTooLong } from "./IdentityProfile";
+import { identityTooLong } from "@/lib/model";
 
 const limit = 500;
 const length = (text: string) => Array.from(text).length;

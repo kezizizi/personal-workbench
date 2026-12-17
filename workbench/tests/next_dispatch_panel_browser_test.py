@@ -216,14 +216,7 @@ def run_suite():
             page.route("**/api/dispatch/history*", handle_history)
             page.route("**/api/dispatch/status*", handle_status)
 
-            # 1. Enable shell=next and card=next
-            page.goto(f"{base}/#/settings/interface", wait_until="networkidle")
-            for group_name in ("导航框架界面版本", "行动卡界面版本"):
-                group = page.get_by_role("radiogroup", name=group_name)
-                group.get_by_role("radio", name="新版").click()
-                expect(group.get_by_role("radio", name="新版")).to_have_attribute("aria-checked", "true")
-
-            # 2. Open CARD-DP-1 and switch to 派单 tab, collapse right column first to test auto-expand
+            # 1. Open CARD-DP-1 and switch to 派单 tab, collapse right column first to test auto-expand
             page.goto(f"{base}/#/card/CARD-DP-1", wait_until="networkidle")
             card_root = page.locator(".ui-card-next").first
             expect(card_root).to_be_visible()

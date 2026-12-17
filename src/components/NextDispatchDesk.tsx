@@ -8,8 +8,7 @@ import {
   runStateLabels,
 } from "@/lib/dispatchDeskHelpers";
 import { cardStates, closedCardStates } from "@/lib/model";
-import type { DispatchPageProps } from "@/lib/pageRegistry";
-import { registerNextPage } from "@/lib/pageSwitch";
+import type { DispatchPageProps } from "@/lib/pageProps";
 import { matchAssistantIcon } from "./NextBoardStatus";
 import { NextRunTimeline } from "./NextRunTimeline";
 import { NextButton, NextEmpty } from "./next-ui";
@@ -280,4 +279,4 @@ export function NextDispatchDesk({
   );
 }
 
-registerNextPage("dispatch", NextDispatchDesk);
+

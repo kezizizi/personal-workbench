@@ -11,11 +11,11 @@ import sys
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 
 def check(browser, url, shots):
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
     page.clock.set_fixed_time(datetime(2031, 5, 8, 3, 15, tzinfo=timezone.utc))
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -64,7 +64,7 @@ def check(browser, url, shots):
     assert card_of(card["id"])["status"] == "in_progress" and card_of(other["id"])["status"] == "in_progress"
 
     page.get_by_role("link", name=re.compile("^收件箱")).click()
-    queue = page.get_by_role("region", name="候选卡")
+    queue = page.get_by_role("region", name="待我处理")
     expect(queue.get_by_role("button", name="待核验 2")).to_be_visible()
     queue.get_by_role("button", name="待核验 2").click()
     if shots:
@@ -76,6 +76,7 @@ def check(browser, url, shots):
     expect(first).to_contain_text("追加进展：第二章写完，图表已补齐")
     expect(first).to_contain_text("卡片状态改为：已完成（现为进行中）")
     expect(first).to_contain_text("步骤「写第二章」改为完成")
+    first.locator("summary", has_text="详情").click()
     expect(first).to_contain_text("派单 DSP-31 · 来源会话 sess-codex-1")
     first.get_by_role("button", name="确认：应用到行动卡").click()
     expect(queue.get_by_role("article", name=done["summary"])).to_have_count(0)
@@ -95,7 +96,7 @@ def check(browser, url, shots):
     returned = api("api/inbox?state=handled&type=verification")["items"]
     assert sorted(item["state"] for item in returned) == ["confirmed", "returned"], returned
     assert next(item for item in returned if item["state"] == "returned")["verification"]["return_reason"].startswith("没有附上")
-    expect(queue.get_by_text("收件箱里没有待处理的条目。")).to_be_visible()
+    expect(queue.get_by_text("没有待处理的事项")).to_be_visible()
 
     queue.get_by_role("tab", name="已处理").click()
     expect(queue.get_by_role("article", name=refused["summary"])).to_contain_text("已退回")
@@ -104,8 +105,8 @@ def check(browser, url, shots):
 
     # 3. 卡片动态：谁、因为什么、来源
     queue.get_by_role("article", name=done["summary"]).get_by_role("button", name="论文初稿").click()
-    page.get_by_role("button", name="动态").click()
-    timeline = page.get_by_role("region", name="卡片动态")
+    timeline = page.locator("details", has_text="卡片动态")
+    timeline.locator("summary").click()
     expect(timeline).to_be_visible()
     confirmed = timeline.get_by_role("listitem").filter(has_text="核验通过并应用")
     expect(confirmed).to_have_count(1)
@@ -124,23 +125,25 @@ def check(browser, url, shots):
     page.get_by_role("link", name=re.compile("^收件箱")).click()
     queue.get_by_role("tab", name="已处理").click()
     queue.get_by_role("article", name=refused["summary"]).get_by_role("button", name="申报材料").click()
-    page.get_by_role("button", name="动态").click()
-    returned_row = page.get_by_role("region", name="卡片动态").get_by_role("listitem").filter(has_text="退回待核验")
+    timeline = page.locator("details", has_text="卡片动态")
+    timeline.locator("summary").click()
+    returned_row = timeline.get_by_role("listitem").filter(has_text="退回待核验")
     expect(returned_row).to_contain_text("原因：没有附上填报截图，请补充后再报")
     expect(returned_row).to_contain_text("退回给 Claude · 来源会话 sess-claude-2")
-    expect(page.get_by_role("region", name="卡片动态").get_by_role("listitem").filter(has_text="核验通过")).to_have_count(0)
+    expect(timeline.get_by_role("listitem").filter(has_text="核验通过")).to_have_count(0)
 
     # 4. 窄屏不横向溢出
     page.set_viewport_size({"width": 390, "height": 844})
     page.reload()
-    page.get_by_role("button", name="动态").click()
-    expect(page.get_by_role("region", name="卡片动态")).to_be_visible()
+    timeline = page.locator("details", has_text="卡片动态")
+    timeline.locator("summary").click()
+    expect(timeline.get_by_role("listitem").first).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.screenshot(path=shots / "card-activity-narrow.png", full_page=True)
     report(card["id"], agent="Codex", session_id="sess-codex-3", add_progress="补充了第三章提纲")
     page.get_by_role("link", name=re.compile("^收件箱")).click()
-    expect(page.get_by_role("region", name="候选卡").get_by_role("article", name="补充了第三章提纲")).to_be_visible()
+    expect(page.get_by_role("region", name="待我处理").get_by_role("article", name="补充了第三章提纲")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.screenshot(path=shots / "verification-inbox-narrow.png", full_page=True)

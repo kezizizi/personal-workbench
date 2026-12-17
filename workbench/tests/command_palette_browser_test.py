@@ -12,7 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 from workspace_temp import temp_directory
 
 
@@ -36,7 +36,7 @@ def script_replies():
 
 
 def check(browser, url, shots):
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
     errors, http_errors, chats = [], [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
@@ -59,10 +59,11 @@ def check(browser, url, shots):
     api("api/setup/complete", {})
     page.goto(f"{url}#/settings")
     page.reload()
-    expect(page.get_by_role("tab", name="旧数据迁移")).to_have_count(0)
-    identity_tab = page.get_by_role("tab", name="身份档案")
-    identity_tab.click()
-    expect(identity_tab).to_have_attribute("aria-selected", "true")
+    settings_nav = page.get_by_role("navigation", name="设置分组")
+    expect(settings_nav.get_by_role("link", name="旧数据迁移")).to_have_count(0)
+    identity_link = settings_nav.get_by_role("link", name="身份档案")
+    identity_link.click()
+    expect(identity_link).to_have_attribute("aria-current", "page")
     editor = page.get_by_role("textbox", name="身份档案")
     expect(editor).to_have_value("")
     expect(page.get_by_role("textbox")).to_have_count(1)
@@ -129,7 +130,7 @@ def check(browser, url, shots):
     expect(palette).to_have_count(0)
     assert "没来得及答复" not in progress(card["id"])
     page.get_by_role("link", name=re.compile("^收件箱")).click()
-    queue = page.get_by_role("region", name="候选卡")
+    queue = page.get_by_role("region", name="待我处理")
     expect(queue.get_by_role("button", name=re.compile("^未答复提议 1"))).to_be_visible(timeout=10000)
     left = queue.get_by_role("region", name=re.compile("^提议：更新行动卡「论文初稿」"))
     expect(left).to_be_visible()
@@ -146,7 +147,7 @@ def check(browser, url, shots):
     page.keyboard.press("Control+k")
     expect(palette).to_have_count(0)
     page.goto(f"{url}#/settings")
-    page.get_by_role("tab", name="身份档案").click()
+    page.get_by_role("navigation", name="设置分组").get_by_role("link", name="身份档案").click()
     page.set_viewport_size({"width": 390, "height": 800})
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     editor.fill("甲" * 501)
@@ -156,9 +157,8 @@ def check(browser, url, shots):
     page.get_by_role("button", name="保存档案").click()
     expect(page.get_by_text("档案已保存", exact=True)).to_be_visible()
     page.reload()
-    page.get_by_role("tab", name="身份档案").click()
     expect(editor).to_have_value("示例实验室协调员")
-    page.get_by_role("button", name="命令面板").click()
+    page.get_by_role("button", name=re.compile("^命令面板")).click()
     palette.get_by_role("button", name="起草身份档案").click()
     expect(palette.get_by_text("大家怎么称呼你？")).to_be_visible()
     ask("别人叫我示例同学。本人消息：我来确认时间。")
@@ -194,7 +194,9 @@ def main():
         os.environ["WORKBENCH_FAKE_MODEL_SCRIPT"] = str(script)
         try:
             with live_server() as (port, _data, _scratch), sync_playwright() as playwright:
-                browser = playwright.chromium.launch()
+                edge = Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft/Edge/Application/msedge.exe"
+                use_edge = not Path(playwright.chromium.executable_path).is_file() and edge.is_file()
+                browser = playwright.chromium.launch(executable_path=str(edge) if use_edge else None)
                 try:
                     check(browser, f"http://127.0.0.1:{port}/", shots)
                 finally:

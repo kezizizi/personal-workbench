@@ -1493,15 +1493,6 @@
       "safe_expand": true
     },
     {
-      "id": "SETTINGS-07",
-      "page": "settings",
-      "title": "设置 · 界面版本",
-      "route": "#/settings/interface",
-      "actions": [],
-      "block_writes": true,
-      "safe_expand": true
-    },
-    {
       "id": "SETTINGS-08",
       "page": "settings",
       "title": "设置 · 旧数据迁移",

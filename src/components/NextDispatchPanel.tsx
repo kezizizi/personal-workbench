@@ -20,7 +20,7 @@ import {
 } from "@/lib/dispatchDrafts";
 import { useAction } from "./shared";
 import { assistantQuotaText } from "@/lib/assistantQuota";
-import { hasAssistantStatus, useAssistantStatus } from "./AssistantAccounts";
+import { hasAssistantStatus, useAssistantStatus } from "@/hooks/useAssistantStatus";
 import { matchAssistantIcon } from "./NextBoardStatus";
 import { NextDispatchSkillField } from "./NextDispatchSkillField";
 import { NextDispatchHistoryList } from "./NextDispatchHistory";

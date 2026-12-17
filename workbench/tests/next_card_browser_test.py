@@ -104,15 +104,11 @@ def run_suite():
             http_errors: list[str] = []
             _attach_error_listeners(page, console_errors, http_errors)
 
-            # 1. Enable shell=next and card=next, seed 3 pinned cards
-            page.goto(f"{base}/#/settings/interface", wait_until="networkidle")
+            # 1. Seed 3 pinned cards
+            page.goto(f"{base}/#/", wait_until="networkidle")
             page.evaluate("""() => {
                 localStorage.setItem("workbench.view.pins", JSON.stringify(["CARD-PIN-1", "CARD-PIN-2", "CARD-PIN-3"]));
             }""")
-            for group_name in ("导航框架界面版本", "行动卡界面版本"):
-                group = page.get_by_role("radiogroup", name=group_name)
-                group.get_by_role("radio", name="新版").click()
-                expect(group.get_by_role("radio", name="新版")).to_have_attribute("aria-checked", "true")
 
             # 2. Open CARD-NC-1 at 1440x900
             page.goto(f"{base}/#/card/CARD-NC-1", wait_until="networkidle")

@@ -27,7 +27,7 @@ import {
   type PendingRunAction,
 } from "@/lib/dispatchDeskHelpers";
 import type { Agent, Project } from "@/lib/model";
-import { hasAssistantStatus, useAssistantStatus } from "./AssistantAccounts";
+import { hasAssistantStatus, useAssistantStatus } from "@/hooks/useAssistantStatus";
 import { matchAssistantIcon } from "./NextBoardStatus";
 import { NextMarkdown } from "./NextOverlays";
 import { Notice, useAction } from "./shared";

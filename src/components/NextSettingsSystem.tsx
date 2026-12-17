@@ -4,10 +4,8 @@ import { api } from "@/lib/api";
 import type { DiagnosticEvent, DiagnosticKind, DiagnosticResult, IdentityProfileState, Report, UpdateResult } from "@/lib/apiTypes";
 import type { Setup } from "@/lib/model";
 import { formatDateTime, formatMigrationAction, formatMigrationFailure, timeDefaults } from "@/lib/nextSettings";
-import { ensureTestPlaceholders } from "@/lib/pageRegistry";
-import { PAGE_SWITCH_ITEMS, hasNextPage, readPageVersions, subscribePageVersions, writePageVersion, type PageSwitchId, type PageVersion } from "@/lib/pageSwitch";
-import { identityTooLong } from "./IdentityProfile";
-import { runStates, stageNames } from "./WechatArchive";
+import { identityTooLong } from "@/lib/model";
+import { runStates, stageNames } from "@/lib/nextSettings";
 import { useAction } from "./shared";
 import { NextIdentityField } from "./NextIdentityField";
 import { NextButton, NextEmpty, NextNotice, NextSegmented, NextSelect, NextTimePicker } from "./next-ui";
@@ -124,28 +122,6 @@ export function NextSettingsTime({ setup, form, save, busy }: {
         onClick={() => void save(api.saveBriefSettings as (b: unknown) => Promise<unknown>, { mode: briefMode, time: briefTime })}>保存简报设置</ReasonButton>
     </SettingsSection>
     <Updates />
-  </div>;
-}
-
-export function NextSettingsInterface() {
-  ensureTestPlaceholders();
-  const [versions, setVersions] = useState(() => readPageVersions());
-  useEffect(() => { setVersions(readPageVersions()); return subscribePageVersions(() => setVersions(readPageVersions())); }, []);
-  const choose = (id: PageSwitchId, version: PageVersion) => { if (version === "next" && !hasNextPage(id)) return; writePageVersion(id, version); setVersions(readPageVersions()); };
-  return <div className="next-settings-section">
-    <p className="next-settings-hint">按页面选择旧版或新版界面，设置仅保存在当前浏览器。新版尚未完成的页面暂不可选。</p>
-    <ul className="next-settings-list">
-      {PAGE_SWITCH_ITEMS.map(item => {
-        const available = hasNextPage(item.id);
-        const current: PageVersion = available && versions[item.id] === "next" ? "next" : "legacy";
-        return <li key={item.id} className="next-settings-list-row">
-          <div className="min-w-0"><p className="next-settings-card-title">{item.label}{!available && <span className="next-settings-hint"> · 尚未提供</span>}</p>
-            <p className="next-settings-hint">{item.description}</p></div>
-          <NextSegmented<PageVersion> aria-label={`${item.label}界面版本`} value={current} onValueChange={value => choose(item.id, value)}
-            options={[{ value: "legacy", label: "旧版" }, { value: "next", label: "新版", disabled: !available }]} />
-        </li>;
-      })}
-    </ul>
   </div>;
 }
 

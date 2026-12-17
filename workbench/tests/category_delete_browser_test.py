@@ -4,17 +4,19 @@
 """
 
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 
 def check(browser, url, shots):
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    context = browser.new_context(viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    page = context.new_page()
     page.clock.set_fixed_time(datetime(2031, 5, 8, 3, 15, tzinfo=timezone.utc))
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -44,12 +46,23 @@ def check(browser, url, shots):
     create("calendar-entries", kind="event", title="课程讨论", category=course,
            start_at="2031-05-08T14:00", end_at="2031-05-08T15:00")
 
-    # 日历旁的分类列表：隐藏“节假日”，再删除“课程”：默认只删分类，日程转入未分类。
+    # 日历的分类筛选弹窗：隐藏“节假日”，再经由“管理分类”删除“课程”：默认只删分类，日程转入未分类。
     page.get_by_role("link", name="日历", exact=True).click()
     grid = page.get_by_role("region", name="每周日程网格")
-    page.get_by_role("checkbox", name="节假日").click()
+
+    def open_calendar_categories(p=page):
+        p.get_by_role("button", name=re.compile("^分类")).click()
+        panel = p.get_by_role("group", name="日历分类")
+        expect(panel).to_be_visible()
+        return panel
+
+    cat_panel = open_calendar_categories()
+    cat_panel.get_by_role("checkbox", name="节假日").click()
     expect(grid.get_by_role("button", name="假日08")).to_have_count(0)
-    page.get_by_role("button", name="删除分类 课程").click()
+    cat_panel.get_by_role("button", name="管理分类").click()
+    manage_dialog = page.get_by_role("dialog", name="管理分类")
+    manage_dialog.get_by_role("combobox", name="分类").select_option(label="课程")
+    manage_dialog.get_by_role("button", name="删除分类", exact=True).click()
     dialog = page.get_by_role("dialog", name="删除分类")
     expect(dialog).to_contain_text("「课程」")
     expect(dialog).to_contain_text("1 张行动卡、1 条日程")
@@ -62,11 +75,15 @@ def check(browser, url, shots):
     dialog.get_by_role("button", name="删除分类", exact=True).click()
     expect(page.get_by_role("dialog", name="删除分类")).to_have_count(0)
     expect(grid.get_by_role("button", name="课程讨论")).to_be_visible()  # 转入未分类，仍可见
-    expect(page.get_by_role("checkbox", name="课程")).to_have_count(0)
-    expect(page.get_by_role("checkbox", name="未分类")).to_be_checked()
+    cat_panel = open_calendar_categories()
+    expect(cat_panel.get_by_role("checkbox", name="课程")).to_have_count(0)
+    expect(cat_panel.get_by_role("checkbox", name="未分类")).to_be_checked()
 
     # 删除“节假日”并同时删除其下日程：每次重新选择，文案写明条数，行动卡保留。
-    page.get_by_role("button", name="删除分类 节假日").click()
+    cat_panel.get_by_role("button", name="管理分类").click()
+    manage_dialog = page.get_by_role("dialog", name="管理分类")
+    manage_dialog.get_by_role("combobox", name="分类").select_option(label="节假日")
+    manage_dialog.get_by_role("button", name="删除分类", exact=True).click()
     dialog = page.get_by_role("dialog", name="删除分类")
     dialog.get_by_test_id("delete-with-entries").click()
     expect(dialog.get_by_test_id("delete-with-entries")).to_have_attribute("aria-checked", "true")
@@ -81,9 +98,12 @@ def check(browser, url, shots):
     expect(page.get_by_role("dialog", name="删除分类")).to_have_count(0)
     page.get_by_role("button", name="下一周").click()
     page.get_by_role("button", name="今天").click()
-    expect(page.get_by_role("checkbox", name="节假日")).to_have_count(0)
+    cat_panel = open_calendar_categories()
+    expect(cat_panel.get_by_role("checkbox", name="节假日")).to_have_count(0)
     page.reload()
-    expect(page.get_by_role("group", name="日历分类").get_by_role("checkbox", name="节假日")).to_have_count(0)
+    cat_panel = open_calendar_categories()
+    expect(cat_panel.get_by_role("group", name="显示的分类").get_by_role("checkbox", name="节假日")).to_have_count(0)
+    page.keyboard.press("Escape")
     hidden = page.evaluate("localStorage.getItem('workbench.calendar.hidden')")
     assert holiday not in (hidden or ""), hidden
     response = page.request.get(f"{url}api/store/cards?id={card['id']}")
@@ -93,13 +113,12 @@ def check(browser, url, shots):
     extra = create("categories", name="临时")["id"]
     create("cards", name="临时卡", category=extra)
     page.get_by_role("link", name="看板", exact=True).click()
-    watcher = page.context.new_page()  # 同一 legacy context 里的第二个页面； 另一个打开着的页面：不刷新也要跟着变
+    watcher = page.context.new_page()  # 另一个打开着的页面：不刷新也要跟着变
     watcher.goto(url)
     expect(watcher.get_by_role("button", name="临时", exact=True)).to_be_visible()
-    page.get_by_role("button", name="分类", exact=True).click()
-    dialog = page.get_by_role("dialog")
-    dialog.get_by_role("combobox").click()
-    page.get_by_role("option", name="临时").click()
+    page.get_by_role("button", name="管理分类", exact=True).click()
+    dialog = page.get_by_role("dialog", name="管理分类")
+    dialog.get_by_role("combobox", name="分类").select_option(label="临时")
     dialog.get_by_role("button", name="删除分类", exact=True).click()
     confirm = page.get_by_role("dialog", name="删除分类")
     expect(confirm).to_contain_text("1 张行动卡、0 条日程")
@@ -109,7 +128,8 @@ def check(browser, url, shots):
     watcher.get_by_role("button", name="未分类", exact=True).click()
     expect(watcher.get_by_text("临时卡").first).to_be_visible()
     watcher.get_by_role("link", name="日历", exact=True).click()
-    expect(watcher.get_by_role("group", name="日历分类").get_by_role("checkbox", name="临时")).to_have_count(0)
+    watcher_cat = open_calendar_categories(watcher)
+    expect(watcher_cat.get_by_role("group", name="显示的分类").get_by_role("checkbox", name="临时")).to_have_count(0)
     watcher.close()
     page.get_by_role("button", name="未分类", exact=True).click()
     expect(page.get_by_text("临时卡").first).to_be_visible()
@@ -120,6 +140,7 @@ def check(browser, url, shots):
     assert not errors, errors
     assert not http_errors, http_errors
     page.close()
+    context.close()
     print("CATEGORY_DELETE_BROWSER_OK calendar-list board-form both-modes counts uncategorized hidden-cleanup")
 
 

@@ -11,7 +11,7 @@ import sys
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 NOTIFICATION_STUB = """
 window.__notes = [];
@@ -21,7 +21,7 @@ window.Notification = class { static permission = "granted"; static requestPermi
 
 
 def check(browser, url, work, shots):
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960})
+    page = browser.new_page(viewport={"width": 1440, "height": 960})
     page.add_init_script(NOTIFICATION_STUB)
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -103,8 +103,8 @@ def check(browser, url, work, shots):
 
     # 6. 派单页侧栏列出这些运行。
     page.set_viewport_size({"width": 1440, "height": 960})
-    expect(page.get_by_label("工作区列表").get_by_role("button", name=re.compile("Codex 内置执行"))).to_have_count(2)
-    expect(page.get_by_label("工作区列表").get_by_role("button", name=re.compile("Claude 内置执行"))).to_have_count(2)
+    expect(page.get_by_label("工作区列表").get_by_role("button", name=re.compile("Codex 本机运行"))).to_have_count(2)
+    expect(page.get_by_label("工作区列表").get_by_role("button", name=re.compile("Claude 本机运行"))).to_have_count(2)
 
     # 7. 多助手派单（#55）：主导经工具启动分工，主导的时间线显示启动了谁、交代了什么，分工的时间线回指主导。
     lead = start("", "[[lead]] 协调周报", agents=["Claude", "Codex"], lead_agent="Claude")
@@ -117,7 +117,7 @@ def check(browser, url, work, shots):
     expect(timeline).to_contain_text("整理资料 [[basic]]")
     expect(timeline).to_contain_text("分工已完成 · Codex")
     sidebar = page.get_by_label("工作区列表")
-    expect(sidebar.get_by_role("button", name=re.compile("内置执行 · 主导"))).to_have_count(1)
+    expect(sidebar.get_by_role("button", name=re.compile("本机运行 · 主导"))).to_have_count(1)
     expect(sidebar.get_by_role("button", name=re.compile("Codex 分工"))).to_have_count(1)
     shot("run-timeline-lead.png")
     timeline.get_by_role("button", name="查看分工时间线").first.click()

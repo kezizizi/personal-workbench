@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { GripVertical } from "lucide-react";
-import type { Project } from "@/lib/model";
-import { Status } from "./shared";
+import { cardStates, type Project } from "@/lib/model";
 
 export type SectionKind = "pins" | "schedule" | "ongoing";
 
@@ -142,7 +141,7 @@ export function DragOverlay({ active }: { active?: ActiveDrag }) {
             <GripVertical className="size-3.5" />
             {overPins && payload.kind !== "pins" ? "松手置顶到此刻聚焦" : "拖动调整位置"}
           </span>
-          <Status value={payload.card.status} />
+          <span className="next-tag">{cardStates[payload.card.status] || payload.card.status}</span>
         </div>
         <h3 className="text-base font-semibold leading-snug text-foreground">{payload.card.name}</h3>
         {(payload.card.next_actions?.[0] || payload.card.goal) && (

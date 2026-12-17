@@ -11,7 +11,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from live_server import live_server, legacy_context  # noqa: E402
+from live_server import live_server  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 AXE_PATH = ROOT / "node_modules" / "axe-core" / "axe.min.js"
@@ -106,23 +106,15 @@ def run_suite():
         browser = _launch_browser(p)
         try:
             base = f"http://127.0.0.1:{port}"
-            ctx = legacy_context(browser, viewport={"width": 1440, "height": 900})
+            ctx = browser.new_context(viewport={"width": 1440, "height": 900})
             page = ctx.new_page()
             console_errors: list[str] = []
             http_errors: list[str] = []
             _attach_error_listeners(page, console_errors, http_errors)
 
-            # 1. Enable dispatch=next while shell=legacy (decoupling check)
-            page.goto(f"{base}/#/settings/interface", wait_until="networkidle")
-            dispatch_group = page.get_by_role("radiogroup", name="派单界面版本")
-            dispatch_next = dispatch_group.get_by_role("radio", name="新版")
-            expect(dispatch_next).to_be_enabled()
-            dispatch_next.click()
-            expect(dispatch_next).to_have_attribute("aria-checked", "true")
-
-            # 2. Empty workspace state -> DISPATCH-05.01 "去行动卡派单"
+            # 1. Empty workspace state -> DISPATCH-05.01 "去行动卡派单"
             page.goto(f"{base}/#/dispatch", wait_until="networkidle")
-            expect(page.locator(".ui-shell-next")).to_have_count(0)
+            expect(page.locator(".ui-shell-next")).to_be_visible()
             desk_root = page.locator(".ui-dispatch-next").first
             expect(desk_root).to_be_visible()
 
@@ -349,12 +341,10 @@ def run_suite():
             expect(codex_timeline.locator(".next-run-pill", has_text="已中断")).to_be_visible()
             expect(codex_timeline.locator('[data-feature="DISPATCH-05.04"]', has_text="继续")).to_be_visible()
 
-            _run_axe(page, "dispatch-desktop-legacy-shell")
-            _assert_no_overflow(page, "dispatch-desktop-legacy-shell")
+            _run_axe(page, "dispatch-desktop-codex")
+            _assert_no_overflow(page, "dispatch-desktop-codex")
 
-            # 5. Switch shell=next and verify desktop & mobile (390x844)
-            page.goto(f"{base}/#/settings/interface", wait_until="networkidle")
-            page.get_by_role("radiogroup", name="导航框架界面版本").get_by_role("radio", name="新版").click()
+            # 5. Verify desktop & mobile (390x844)
             page.goto(f"{base}/#/dispatch/CARD-ND-ACTIVE/{active_run['id']}", wait_until="networkidle")
             expect(page.locator(".ui-shell-next")).to_be_visible()
             _run_axe(page, "dispatch-desktop-next-shell")

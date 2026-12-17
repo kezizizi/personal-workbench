@@ -12,7 +12,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from live_server import live_server, legacy_context  # noqa: E402
+from live_server import live_server  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -73,31 +73,14 @@ def run_suite():
         try:
             base = f"http://127.0.0.1:{port}"
 
-            # 1. Default state: shell is legacy, settings shows "导航框架" available (no "尚未提供")
-            ctx = legacy_context(browser, viewport={"width": 1440, "height": 900})
+            # 1. Open app directly: NextShell is always active
+            ctx = browser.new_context(viewport={"width": 1440, "height": 900})
             page = ctx.new_page()
             console_errors: list[str] = []
             http_errors: list[str] = []
             _attach_error_listeners(page, console_errors, http_errors)
 
-            page.goto(f"{base}/#/settings/interface", wait_until="networkidle")
-            section = page.get_by_role("region", name="界面版本")
-            expect(section).to_be_visible()
-
-            shell_group = section.get_by_role("radiogroup", name="导航框架界面版本")
-            expect(shell_group.get_by_role("radio", name="旧版")).to_have_attribute("aria-checked", "true")
-            shell_next = shell_group.get_by_role("radio", name="新版")
-            expect(shell_next).to_be_enabled()
-            expect(shell_next).to_have_attribute("aria-checked", "false")
-            expect(section.locator("#shell-unavailable")).to_have_count(0)
-
-            # Verify legacy shell does not have .ui-shell-next
-            expect(page.locator(".ui-shell-next")).to_have_count(0)
-            _assert_no_overflow(page, "legacy-desktop")
-
-            # 2. Switch shell to next
-            shell_next.click()
-            expect(shell_next).to_have_attribute("aria-checked", "true")
+            page.goto(f"{base}/#/", wait_until="networkidle")
             expect(page.locator(".ui-shell-next")).to_have_count(1)
 
             # #147：可访问名称以可见文字开头（语音控制说出可见文字能点中）
@@ -243,15 +226,8 @@ def run_suite():
             assert palette_btn.get_attribute("title"), "Command palette button must have title on mobile"
             _assert_no_overflow(page, "next-board-mobile")
 
-            # Switch back to legacy and verify zero leftover .ui-shell-next
-            page.goto(f"{base}/#/settings/interface", wait_until="networkidle")
+            page.goto(f"{base}/#/settings", wait_until="networkidle")
             _assert_no_overflow(page, "next-settings-mobile")
-            page.get_by_role("radiogroup", name="导航框架界面版本").get_by_role("radio", name="旧版").click()
-            expect(page.locator(".ui-shell-next")).to_have_count(0)
-            _assert_no_overflow(page, "restored-legacy-mobile")
-
-            page.set_viewport_size({"width": 1024, "height": 768})
-            _assert_no_overflow(page, "restored-legacy-1024")
 
             assert not console_errors, f"Console/page errors: {console_errors}"
             assert not http_errors, f"HTTP 4xx/5xx errors: {http_errors}"

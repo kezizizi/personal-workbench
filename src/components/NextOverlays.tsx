@@ -8,8 +8,15 @@ import type { Overview } from "@/lib/model";
 import { paletteShortcuts, readPaletteContext, readSettingsTab } from "@/lib/paletteContext";
 import { useRuns } from "@/hooks/useRuns";
 import { useAction } from "./shared";
-import { sections } from "./AssistantPanels";
-import { openQuestion } from "./DispatchCopilot";
+const sections = ["① 今日与 48h 日程速览", "② 今日行动建议", "③ 需你拍板 / 回复", "④ 新增硬 DDL / 突发变动", "⑤ 自动执行回执"];
+
+function openQuestion(events: AgentEvent[]): string {
+  for (let index = events.length - 1; index >= 0; index--) {
+    if (events[index].kind === "user_message") return "";
+    if (events[index].kind === "question") return events[index].text || "";
+  }
+  return "";
+}
 import { NextProposal } from "./NextInboxSuggestions";
 import { InboxTag } from "./NextInboxParts";
 import { NextButton, NextDisabledReason, NextEmpty, NextNotice } from "./next-ui";

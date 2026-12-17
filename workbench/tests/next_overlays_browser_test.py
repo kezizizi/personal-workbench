@@ -17,9 +17,12 @@ from live_server import live_server
 from workspace_temp import temp_directory
 
 ROOT = Path(__file__).resolve().parents[2]
-SHELL_NEXT = "localStorage.setItem('workbench.ui.pageVersions', JSON.stringify({shell: 'next', calendar: 'next', board:'legacy',card:'legacy',dispatch:'legacy',inbox:'legacy',settings:'legacy'}))"
 
-LEGACY_ALL = "localStorage.setItem('workbench.ui.pageVersions', JSON.stringify({shell:'legacy',calendar:'legacy',board:'legacy',card:'legacy',dispatch:'legacy',inbox:'legacy',settings:'legacy'}))"
+
+def _launch_browser(playwright):
+    edge = Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft/Edge/Application/msedge.exe"
+    use_edge = not Path(playwright.chromium.executable_path).is_file() and edge.is_file()
+    return playwright.chromium.launch(executable_path=str(edge) if use_edge else None)
 
 
 def _seed(data_dir: Path):
@@ -36,9 +39,8 @@ def _seed(data_dir: Path):
     store_fixtures.default_store().close()
 
 
-def _page(browser, base, shots_name=None, width=1440, height=900, next_shell=True):
+def _page(browser, base, shots_name=None, width=1440, height=900):
     ctx = browser.new_context(viewport={"width": width, "height": height}, timezone_id="Asia/Shanghai")
-    ctx.add_init_script(SHELL_NEXT if next_shell else LEGACY_ALL)
     page = ctx.new_page()
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -119,7 +121,7 @@ def check_overlays(browser, base, shots):
         page.reload()
         expect(page.get_by_role("navigation", name="工作台区域")).to_be_visible()
         if tab:
-            page.get_by_role("tab", name=tab).click()
+            page.get_by_role("navigation", name="设置分组").get_by_role("link", name=tab, exact=True).click()
         page.keyboard.press("Control+k")
         dialog = page.get_by_role("dialog", name="命令面板")
         expect(dialog).to_be_visible()
@@ -155,20 +157,6 @@ def check_overlays(browser, base, shots):
     toast.get_by_role("button", name="关闭提示").click()
     expect(toast).to_have_count(0)
 
-    # 旧版 Radix 弹窗打开时，Toast 挂进弹窗、可点击关闭
-    page.get_by_role("button", name="取消置顶 浮层验收卡").click()
-    toast = page.locator(".next-toast-item").filter(has_text="已取消置顶")
-    expect(toast).to_be_visible()
-    page.get_by_role("button", name="新建", exact=True).click()
-    radix = page.locator("[role=dialog][data-state=open]")
-    expect(radix).to_have_count(1)
-    expect(radix.locator(".next-toast-item")).to_have_count(1)
-    expect(toast.get_by_role("button", name="关闭提示")).to_be_visible()
-    toast.get_by_role("button", name="关闭提示").click(timeout=3000)
-    expect(toast).to_have_count(0)
-    page.keyboard.press("Escape")
-    expect(radix).to_have_count(0)
-
     # 手机宽度
     page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_role("button", name="每日简报").click()
@@ -185,50 +173,6 @@ def check_overlays(browser, base, shots):
     page.keyboard.press("Escape")
     assert not errors, errors
     assert not [item for item in http_errors if "/api/llm/chat/history" not in item], http_errors
-    ctx.close()
-
-
-def check_legacy_dialogs(browser, base):
-    """新框架 + 旧版页面：旧版 Radix 弹窗打开时 Ctrl+K 不叠出命令面板，也不丢表单。"""
-    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, timezone_id="Asia/Shanghai")
-    ctx.add_init_script("localStorage.setItem('workbench.ui.pageVersions', JSON.stringify({shell: 'next', calendar: 'legacy', board:'legacy',card:'legacy',dispatch:'legacy',inbox:'legacy',settings:'legacy'}))")
-    page = ctx.new_page()
-    page.goto(base + "#/calendar")
-    expect(page.get_by_role("navigation", name="工作台区域")).to_be_visible()
-    page.get_by_role("button", name="新建日程").click()
-    form = page.locator("[role=dialog][data-state=open]")
-    expect(form).to_have_count(1)
-    title = form.get_by_label("名称")
-    title.fill("写到一半的日程")
-    page.keyboard.press("Control+k")
-    expect(page.get_by_role("dialog", name="命令面板")).to_have_count(0)
-    expect(form).to_have_count(1)
-    expect(title).to_have_value("写到一半的日程")
-    page.keyboard.press("Escape")
-    # 其他浮层（如每日简报）打开时同样不叠出
-    page.get_by_role("button", name="每日简报").click()
-    page.keyboard.press("Control+k")
-    expect(page.get_by_role("dialog", name="命令面板")).to_have_count(0)
-    ctx.close()
-
-
-def check_legacy(browser, base):
-    ctx, page, errors, _http = _page(browser, base, next_shell=False)
-    page.goto(base + "#/settings")
-    expect(page.locator(".ui-shell-next")).to_have_count(0)
-    page.get_by_role("tab", name="模型", exact=True).click()
-    page.keyboard.press("Control+k")
-    palette = page.get_by_role("dialog", name="命令面板")
-    expect(palette).to_be_visible()
-    expect(palette.locator("dialog")).to_have_count(0)
-    # 旧版规则不变：设置页任何标签都有「起草身份档案」，非卡片页都有「设置微信采集范围」
-    expect(palette.get_by_role("button", name="起草身份档案")).to_be_visible()
-    expect(palette.get_by_role("button", name="设置微信采集范围")).to_be_visible()
-    page.keyboard.press("Escape")
-    page.get_by_role("button", name="每日简报").click()
-    expect(page.get_by_role("dialog", name="每日简报")).to_be_visible()
-    expect(page.locator("dialog.next-drawer")).to_have_count(0)
-    assert not errors, errors
     ctx.close()
 
 
@@ -316,13 +260,11 @@ def main():
         os.environ["WORKBENCH_FAKE_MODEL_SCRIPT"] = str(script)
         try:
             with sync_playwright() as p:
-                browser = p.chromium.launch()
+                browser = _launch_browser(p)
                 try:
                     with live_server(_seed) as (port, _d, _s):
                         base = f"http://127.0.0.1:{port}/"
                         check_overlays(browser, base, shots)
-                        check_legacy_dialogs(browser, base)
-                        check_legacy(browser, base)
                     with live_server() as (port, _d, _s):
                         check_wizard(browser, f"http://127.0.0.1:{port}/", shots)
                     with live_server() as (port, _d, _s):

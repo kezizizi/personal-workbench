@@ -6,22 +6,21 @@
 
 ## 1. 按页面
 
-每页都有「旧版」与「新版」两套组件，由按页开关选择（见第 3 节）；新版组件文件名以 `Next` 开头，样式在 `src/styles/next-*.css`。后端路由全部登记在 `workbench/server.py` 的路由表里，各领域处理方法在 `workbench/*_routes.py`。
+旧版前端与按页新旧开关已于 2026-12-16 最终验收后删除；全站仅保留一套界面（组件文件名保持 `Next*` 不变），样式在 `src/styles/next-*.css`。后端路由全部登记在 `workbench/server.py` 的路由表里，各领域处理方法在 `workbench/*_routes.py`。
 
 ### SHELL 导航框架
 
-- 新版：`src/components/NextShell.tsx`；旧版外壳在 `src/App.tsx` 内（`LegacyShell`）
-- 外壳与路由：`src/App.tsx`、`src/lib/routes.ts`、`src/lib/overlays.ts`
+- 组件：`src/components/NextShell.tsx`
+- 外壳与路由：`src/App.tsx`、`src/lib/routes.ts`、`src/lib/overlays.ts`、`src/lib/pageProps.ts`
 - 样式：`src/styles/next-tokens.css`、`src/styles/next-ui.css`、`src/index.css`
 - 相关 lib/hook：`src/hooks/useWorkbench.ts`、`src/lib/paletteContext.ts`
 - 后端：`workbench/overview.py`（`/api/overview`）、`workbench/server.py`（`/ws/events` 实时同步）
-- 测试：`src/lib/routes.test.mjs`、`src/lib/overlays.test.mjs`、`workbench/tests/next_shell_browser_test.py`、`workbench/tests/react_shell_browser_test.py`
+- 测试：`src/lib/routes.test.mjs`、`src/lib/overlays.test.mjs`、`workbench/tests/next_shell_browser_test.py`
 - 决定文档：`docs/ux/pages/shell.md`
 
 ### BOARD 看板
 
-- 新版：`src/components/NextBoard.tsx`、`src/components/NextBoardDialogs.tsx`、`src/components/NextBoardStatus.tsx`
-- 旧版：`src/components/Board.tsx`、`src/components/BoardDrag.tsx`、`src/components/BoardForms.tsx`、`src/components/CategoryDeleteDialog.tsx`
+- 组件：`src/components/NextBoard.tsx`、`src/components/NextBoardDialogs.tsx`、`src/components/NextBoardStatus.tsx`、`src/components/BoardDrag.tsx`
 - 样式：`src/styles/next-board.css`
 - 相关 lib/hook：`src/lib/nextBoardHelpers.ts`、`src/lib/model.ts`
 - 后端：`workbench/action_cards.py`、`workbench/overview.py`、`workbench/store_routes.py`（`/api/projects/upsert`、`/api/categories/upsert`、`/api/tasks/complete`）
@@ -30,8 +29,7 @@
 
 ### CARD 行动卡
 
-- 新版：`src/components/NextCardPage.tsx`、`src/components/NextActionGraph.tsx`；派单面板 `src/components/NextDispatchPanel.tsx`；运行时间线 `src/components/NextRunTimeline.tsx`
-- 旧版：`src/components/CardWorkspace.tsx`、`src/components/ActionGraph.tsx`、`src/components/CardActivity.tsx`、`src/components/RunTimeline.tsx`、`src/components/CalendarCardLinks.tsx`
+- 组件：`src/components/NextCardPage.tsx`、`src/components/NextActionGraph.tsx`；派单面板 `src/components/NextDispatchPanel.tsx`；运行时间线 `src/components/NextRunTimeline.tsx`
 - 样式：`src/styles/next-card.css`、`src/styles/next-dispatch-panel.css`
 - 相关 lib/hook：`src/hooks/useCardGraph.ts`、`src/lib/cardActivity.ts`、`src/lib/calendarCardLinks.ts`、`src/lib/actionGraphLayout.ts`、`src/lib/dispatchDrafts.ts`、`src/lib/leaveGuard.ts`
 - 后端：`workbench/action_graph.py`、`workbench/action_cards.py`、`workbench/card_verification.py`、`workbench/attachments.py`、`workbench/attachment_routes.py`、`workbench/store_routes.py`（`/api/store/activity`）
@@ -40,18 +38,16 @@
 
 ### DISPATCH 派单
 
-- 新版：`src/components/NextDispatchDesk.tsx`（派单台）、`src/components/NextDispatchPanel.tsx`、`src/components/NextDispatchHistory.tsx`、`src/components/NextDispatchSkillField.tsx`、`src/components/NextRunTimeline.tsx`
-- 旧版：`src/components/Dispatch.tsx`、`src/components/DispatchDesk.tsx`、`src/components/DispatchHistory.tsx`、`src/components/DispatchCopilot.tsx`、`src/components/DispatchPreferences.tsx`、`src/components/DispatchSkillField.tsx`
+- 组件：`src/components/NextDispatchDesk.tsx`（派单台）、`src/components/NextDispatchPanel.tsx`、`src/components/NextDispatchHistory.tsx`、`src/components/NextDispatchSkillField.tsx`、`src/components/NextRunTimeline.tsx`
 - 样式：`src/styles/next-dispatch.css`、`src/styles/next-dispatch-panel.css`
-- 相关 lib/hook：`src/hooks/useRuns.ts`、`src/lib/dispatchDeskHelpers.ts`、`src/lib/assistantQuota.ts`、`src/lib/dispatchDrafts.ts`、`src/lib/runNotice.ts`
+- 相关 lib/hook：`src/hooks/useRuns.ts`、`src/hooks/useAssistantStatus.ts`、`src/lib/dispatchDeskHelpers.ts`、`src/lib/assistantQuota.ts`、`src/lib/dispatchDrafts.ts`、`src/lib/runNotice.ts`
 - 后端：`workbench/dispatch_routes.py`、`workbench/card_dispatch_routes.py`、`workbench/run_routes.py`、`workbench/builtin_runner.py`、`workbench/run_commands.py`、`workbench/orca_dispatch.py`、`workbench/dispatch_brief.py`、`workbench/dispatch_prompt.py`、`workbench/dispatch_history.py`、`workbench/dispatch_preferences.py`、`workbench/dispatch_copilot.py`
 - 测试：`src/lib/dispatchDeskHelpers.test.mjs`、`workbench/tests/next_dispatch_desk_browser_test.py`、`workbench/tests/next_dispatch_panel_browser_test.py`、`workbench/tests/dispatch_wiring_browser_test.py`、`workbench/tests/builtin_runner_test.py`、`workbench/tests/orca_dispatch_test.py`、`workbench/tests/dispatch_preferences_test.py`
 - 决定文档：`docs/ux/pages/dispatch.md`、`docs/api-dispatch-v2.md`
 
 ### CAL 日历
 
-- 新版：`src/components/NextCalendar.tsx`、`src/components/NextCalendarGrid.tsx`、`src/components/NextCalendarEntryDialog.tsx`
-- 旧版：`src/components/CalendarWeek.tsx`、`src/components/CalendarMonth.tsx`、`src/components/CalendarTimeGrid.tsx`、`src/components/CalendarMini.tsx`、`src/components/CalendarEntryDialog.tsx`
+- 组件：`src/components/NextCalendar.tsx`、`src/components/NextCalendarGrid.tsx`、`src/components/NextCalendarEntryDialog.tsx`
 - 样式：`src/styles/next-calendar.css`
 - 相关 lib/hook：`src/lib/nextCalendar.ts`、`src/lib/calendarWeek.ts`、`src/lib/calendarCardLinks.ts`
 - 后端：`workbench/schedule_routes.py`、`workbench/local_schedules.py`、`workbench/calendar_recurrence.py`、`workbench/lunar_calendar.py`
@@ -60,8 +56,7 @@
 
 ### INBOX 收件箱
 
-- 新版：`src/components/NextInbox.tsx`、`src/components/NextInboxCandidate.tsx`、`src/components/NextInboxImport.tsx`、`src/components/NextInboxParts.tsx`、`src/components/NextInboxSuggestions.tsx`
-- 旧版：`src/components/InboxQueue.tsx`、`src/components/ImportPanel.tsx`、`src/components/ProposalCard.tsx`、`src/components/LearningSuggestion.tsx`
+- 组件：`src/components/NextInbox.tsx`、`src/components/NextInboxCandidate.tsx`、`src/components/NextInboxImport.tsx`、`src/components/NextInboxParts.tsx`、`src/components/NextInboxSuggestions.tsx`
 - 样式：`src/styles/next-inbox.css`
 - 相关 lib/hook：`src/hooks/useNextInbox.ts`、`src/hooks/useNextWechat.ts`、`src/lib/nextInbox.ts`
 - 后端：`workbench/inbox.py`、`workbench/inbox_routes.py`、`workbench/candidate_landing.py`、`workbench/learning_suggestions.py`、`workbench/wechat_routes.py`、`workbench/wechat_pipeline.py`
@@ -70,39 +65,38 @@
 
 ### SETTINGS 设置
 
-- 新版：`src/components/NextSettings.tsx`，分区为 `src/components/NextSettingsAssistants.tsx`、`src/components/NextSettingsMessages.tsx`、`src/components/NextSettingsModels.tsx`、`src/components/NextSettingsPreferences.tsx`、`src/components/NextSettingsSystem.tsx`、`src/components/NextSettingsParts.tsx`；另有 `src/components/NextIdentityField.tsx`、`src/components/NextWechatScope.tsx`、`src/components/NextScopeAssistant.tsx`、`src/components/NextSetupWizard.tsx`
-- 旧版：`src/components/SettingsPanels.tsx`、`src/components/AssistantAccounts.tsx`、`src/components/AssistantConnections.tsx`、`src/components/ModelSettings.tsx`、`src/components/EndpointProfiles.tsx`、`src/components/IdentityProfile.tsx`、`src/components/WechatArchive.tsx`、`src/components/WechatSessionRules.tsx`、`src/components/ScopeBoard.tsx`、`src/components/ScopeAssistant.tsx`、`src/components/SetupWizard.tsx`、`src/components/UpdatePanel.tsx`、`src/components/DiagnosticsPanel.tsx`、`src/components/InterfaceVersionPanel.tsx`
+- 组件：`src/components/NextSettings.tsx`，分区为 `src/components/NextSettingsAssistants.tsx`、`src/components/NextSettingsMessages.tsx`、`src/components/NextSettingsModels.tsx`、`src/components/NextSettingsPreferences.tsx`、`src/components/NextSettingsSystem.tsx`、`src/components/NextSettingsParts.tsx`；另有 `src/components/NextIdentityField.tsx`、`src/components/NextWechatScope.tsx`、`src/components/NextScopeAssistant.tsx`、`src/components/NextSetupWizard.tsx`
 - 样式：`src/styles/next-settings.css`
 - 相关 lib/hook：`src/lib/nextSettings.ts`、`src/lib/setup.ts`、`src/lib/connections.ts`
 - 后端：`workbench/settings_routes.py`、`workbench/onboarding.py`、`workbench/assistant_routes.py`、`workbench/connection_routes.py`、`workbench/diagnostics_routes.py`、`workbench/endpoint_profiles.py`、`workbench/identity_profile.py`、`workbench/wechat_scope_board.py`、`workbench/store_backup.py`
-- 测试：`src/lib/nextSettings.test.mjs`、`src/lib/setup.test.mjs`、`src/lib/connections.test.mjs`、`workbench/tests/next_settings_browser_test.py`、`workbench/tests/assistant_connections_test.py`、`workbench/tests/identity_profile_test.py`、`workbench/tests/setup_wizard_browser_test.py`
+- 测试：`src/lib/nextSettings.test.mjs`、`src/lib/setup.test.mjs`、`src/lib/connections.test.mjs`、`workbench/tests/next_settings_browser_test.py`、`workbench/tests/assistant_connections_test.py`、`workbench/tests/identity_profile_test.py`
 - 决定文档：`docs/ux/pages/settings.md`
 
 ### 全局浮层
 
-- 新版：`src/components/NextOverlays.tsx`（命令面板、创建、分类、工具类浮层）
-- 旧版：`src/components/WorkbenchOverlays.tsx`、`src/components/CommandPalette.tsx`
+- 组件：`src/components/WorkbenchOverlays.tsx`、`src/components/NextOverlays.tsx`（每日简报、命令面板、创建、分类、首次设置向导）
 - 样式：`src/styles/next-overlays.css`
 - 相关 lib：`src/lib/overlays.ts`、`src/lib/paletteContext.ts`
 - 测试：`src/lib/overlays.test.mjs`、`src/lib/paletteContext.test.mjs`、`workbench/tests/next_overlays_browser_test.py`、`workbench/tests/command_palette_browser_test.py`
 
 ## 2. 共享组件（`src/components/next-ui/`）
 
-新版页面唯一的共享组件库，样式在 `src/styles/next-ui.css`，统一从 `src/components/next-ui/index.ts` 导入；页面 CSS 里不重写这些类（`npm run lint:css` 强制）。组件目录页：构建后打开 `#/__next-ui`（只是前端路由，不进导航），源码 `src/components/next-ui/NextCatalog.tsx`，测试 `workbench/tests/next_ui_browser_test.py`。新增或改共享组件时，同时更新目录页。
+全站唯一的共享组件库，样式在 `src/styles/next-ui.css`，统一从 `src/components/next-ui/index.ts` 导入；页面 CSS 里不重写这些类（`npm run lint:css` 强制）。组件目录页：构建后打开 `#/__next-ui`（只是前端路由，不进导航），源码 `src/components/next-ui/NextCatalog.tsx`，测试 `workbench/tests/next_ui_browser_test.py`。新增或改共享组件时，同时更新目录页。
 
 | 组件 | 用途 | 主要使用者 |
 | :--- | :--- | :--- |
-| `src/components/next-ui/NextButton.tsx` | 按钮（主/次/幽灵等变体与尺寸） | 几乎所有新版组件 |
+| `src/components/next-ui/NextButton.tsx` | 按钮（主/次/幽灵等变体与尺寸） | 几乎所有页面组件 |
 | `src/components/next-ui/NextSelect.tsx` | 下拉选择 | 看板对话框、行动卡、派单面板、设置各区、收件箱候选 |
 | `src/components/next-ui/NextSwitch.tsx` | 开关 | 行动卡、派单面板、设置的消息与偏好、微信范围 |
 | `src/components/next-ui/NextCheckbox.tsx` | 勾选框 | 日历、收件箱、设置助手、首次设置向导 |
 | `src/components/next-ui/NextTabs.tsx` | 标签页 | 行动卡、收件箱 |
 | `src/components/next-ui/NextSegmented.tsx` | 分段控件 | 日历、派单面板、设置系统区 |
-| `src/components/next-ui/NextDialog.tsx` | 弹窗 | 看板对话框、日历条目、行动卡、范围助手 |
-| `src/components/next-ui/NextDrawer.tsx` | 抽屉 | 收件箱、旧浮层 |
+| `src/components/next-ui/NextDialog.tsx` | 弹窗 | 看板对话框、日历条目、行动卡、范围助手、命令面板 |
+| `src/components/next-ui/NextDrawer.tsx` | 抽屉 | 收件箱、每日简报 |
 | `src/components/next-ui/NextPopover.tsx` | 通用浮层 | 日历 |
 | `src/components/next-ui/NextMenu.tsx` | 浮层菜单 | 看板 |
-| `src/components/next-ui/NextToast.tsx` | Toast 与 `useNextToast` | 看板、行动卡、设置 |
+| `src/components/next-ui/NextToast.tsx` | 页面级 Toast 与 `useNextToast` | 看板、行动卡、设置 |
+| `src/components/next-ui/NextToastProvider.tsx` | 全局 Toast 上下文（`ToastProvider`、`useToast`） | `src/main.tsx`、`src/App.tsx`、首次设置向导 |
 | `src/components/next-ui/NextDisclosure.tsx` | 折叠区 | 行动卡、派单面板、收件箱、设置 |
 | `src/components/next-ui/NextEmpty.tsx` | 空状态 | 各页 |
 | `src/components/next-ui/NextReason.tsx` | 禁用原因提示 | 收件箱、时间选择器 |
@@ -113,10 +107,10 @@
 
 ## 3. 跨页机制
 
-- **按页新旧开关**：`src/lib/pageSwitch.ts`（`PAGE_SWITCH_ITEMS` 七个页面 id、`localStorage` 键 `workbench.ui.pageVersions`、新版注册表与回落）与 `src/lib/pageRegistry.tsx`（各页 props 类型 `PageComponentMap`、`resolvePageComponent`、测试占位）。新版组件文件末尾调用 `registerNextPage(id, 组件)`，`src/App.tsx` 顶部 `import "@/components/Next…"` 触发注册，并用 `resolvePageComponent` 选版本。测试：`src/lib/pageSwitch.test.mjs`、`workbench/tests/page_switch_browser_test.py`。开关界面在设置页（`src/components/InterfaceVersionPanel.tsx`）。
+- **页面属性契约**：`src/lib/pageProps.ts` 定义七个页面与外壳的 props 类型；`src/App.tsx` 直接渲染各页组件。
 - **离开保护**：`src/lib/leaveGuard.ts`（`LeaveGuardContext`、`useLeaveGuard`），由 `src/App.tsx` 提供，行动卡页使用。
-- **Toast**：新版用 `src/components/next-ui/NextToast.tsx`；旧版用 `src/components/ui/toast.tsx`。
-- **命令面板**：新版在 `src/components/NextOverlays.tsx`，旧版 `src/components/CommandPalette.tsx`；上下文取自 `src/lib/paletteContext.ts`；测试 `workbench/tests/command_palette_browser_test.py`。
+- **Toast**：全局提示由 `src/components/next-ui/NextToastProvider.tsx` 提供，页面内提示由 `src/components/next-ui/NextToast.tsx` 提供。
+- **命令面板**：`src/components/NextOverlays.tsx`；上下文取自 `src/lib/paletteContext.ts`；测试 `workbench/tests/command_palette_browser_test.py`、`workbench/tests/next_overlays_browser_test.py`。
 - **主题令牌**：`src/styles/next-tokens.css`（唯一令牌来源）、规则文档 `DESIGN.md`、前端约定 `STYLE.md`；CSS 规则由 `stylelint.config.mjs` 守护（`npm run lint:css`）；设计方向原型在 `docs/ux/design-direction/`。
 - **功能守恒**：功能 ID 清单 `docs/ux/FEATURES.md`，DOM 标记 `data-feature`，检查脚本 `scripts/check_features.py`，流程 `docs/ux/WORKFLOW.md`。
 

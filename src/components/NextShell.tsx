@@ -9,10 +9,8 @@ import {
   Settings,
   Sparkles,
 } from "lucide-react";
-import type { ShellPageProps } from "@/lib/pageRegistry";
-import { registerNextPage } from "@/lib/pageSwitch";
+import type { ShellPageProps } from "@/lib/pageProps";
 import type { Region } from "@/lib/routes";
-import { Button } from "@/components/ui";
 import { Notice } from "@/components/shared";
 import { NextButton } from "./next-ui";
 
@@ -125,9 +123,9 @@ export function NextShell({
           {error && (
             <div data-feature="SHELL-06.01" className="flex flex-wrap items-center gap-2">
               <Notice error>{error}</Notice>
-              <Button variant="secondary" onClick={() => void refresh()}>
+              <NextButton variant="secondary" onClick={() => void refresh()}>
                 重新连接
-              </Button>
+              </NextButton>
             </div>
           )}
           {loading && !error && <Notice>正在读取工作台…</Notice>}
@@ -138,4 +136,4 @@ export function NextShell({
   );
 }
 
-registerNextPage("shell", NextShell);
+

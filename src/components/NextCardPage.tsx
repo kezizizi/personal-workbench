@@ -9,8 +9,7 @@ import type { CalendarEntry } from "@/lib/calendarWeek";
 import { updateDispatchDraft, useDispatchDraft } from "@/lib/dispatchDrafts";
 import { useLeaveGuard } from "@/lib/leaveGuard";
 import { cardStates, closedCardStates, lines, type Project } from "@/lib/model";
-import type { CardPageProps } from "@/lib/pageRegistry";
-import { registerNextPage } from "@/lib/pageSwitch";
+import type { CardPageProps } from "@/lib/pageProps";
 import { routeHash } from "@/lib/routes";
 import { useCardGraph } from "@/hooks/useCardGraph";
 import { cn } from "@/lib/utils";
@@ -1256,4 +1255,4 @@ function NextCardWorkspace({
   );
 }
 
-registerNextPage("card", NextCardPage);
+

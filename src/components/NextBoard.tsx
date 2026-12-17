@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, CircleAlert, Pin, PinOff, Plus, User } from "lucide-react";
-import type { BoardPageProps } from "@/lib/pageRegistry";
-import { registerNextPage } from "@/lib/pageSwitch";
+import type { BoardPageProps } from "@/lib/pageProps";
 import type { Project } from "@/lib/model";
 import {
   filterAndGroupBoardCards,
@@ -379,6 +378,7 @@ export function NextBoardPage({
                 return (
                   <article
                     key={card.id}
+                    data-feature="BOARD-05.03"
                     {...dragCardProps("pins", pinIds, card, index)}
                     className={`next-surface-card ${isDragging ? "is-dragging" : ""} ${isOver ? "is-drop-over" : ""}`}
                   >
@@ -499,6 +499,7 @@ export function NextBoardPage({
               return (
                 <article
                   key={card.id}
+                  data-feature="BOARD-06.02"
                   {...dragCardProps("ongoing", ongoingIds, card, index)}
                   className={`next-surface-card ${isDragging ? "is-dragging" : ""} ${isOver ? "is-drop-over" : ""}`}
                 >
@@ -559,4 +560,4 @@ export function NextBoardPage({
   );
 }
 
-registerNextPage("board", NextBoardPage);
+

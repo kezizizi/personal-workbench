@@ -3,7 +3,7 @@ import { ExternalLink } from "lucide-react";
 import type { CandidateItem, ImportCandidate, Landing, LandingAction, VerificationItem } from "@/lib/apiTypes";
 import { cardStates, scheduleDateTime, type Overview } from "@/lib/model";
 import { fileNameOf, formatMoment, sourceLabel } from "@/lib/nextInbox";
-import { landingNames, resultNames, type Draft } from "./InboxQueue";
+import { landingNames, resultNames, type Draft } from "@/lib/nextInbox";
 import { InboxDateTime, InboxTag, NextField } from "./NextInboxParts";
 import { NextStatusBadge } from "./NextBoardStatus";
 import { NextButton, NextCheckbox, NextDisclosure, NextNotice, NextReason, NextSelect } from "./next-ui";

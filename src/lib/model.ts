@@ -132,3 +132,6 @@ export function dateRangeLabel(start?: string, end?: string, timeZone?: string):
 }
 export const lines = (text: string) => text.split("\n").map(line => line.trim()).filter(Boolean);
 export const segment = encodeURIComponent;
+export const identityLimit = 500;
+export const identityLength = (text: string) => Array.from(text).length;
+export const identityTooLong = (text: string) => identityLength(text) > identityLimit;

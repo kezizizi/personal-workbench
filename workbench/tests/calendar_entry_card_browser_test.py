@@ -11,11 +11,11 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 
 def run(browser, url, shots, viewport, tag, title):
-    page = legacy_page(browser, viewport=viewport, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport=viewport, timezone_id="Asia/Shanghai")
     page.clock.set_fixed_time(datetime(2031, 5, 8, 3, 15, tzinfo=timezone.utc))
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -42,7 +42,7 @@ def run(browser, url, shots, viewport, tag, title):
     fresh = page.get_by_role("dialog", name="新建日程")
     expect(fresh.get_by_role("button", name="设为行动卡")).to_be_disabled()
     expect(fresh.get_by_text("先保存日程，才能设为行动卡。")).to_be_visible()
-    fresh.get_by_role("button", name="取消").click()
+    fresh.get_by_role("button", name="关闭").click()
 
     grid.get_by_role("button", name=title).first.click()
     dialog = page.get_by_role("dialog", name="编辑日程")
@@ -59,15 +59,13 @@ def run(browser, url, shots, viewport, tag, title):
     if shots:
         page.screenshot(path=shots / f"{tag}-2-after.png")
     # 选“不关联”并保存要真的解除关联；解除前按钮不会冒出来重复建卡
-    dialog.get_by_role("combobox", name="关联行动卡").click()
-    page.get_by_role("option", name="不关联").click()
+    dialog.get_by_role("combobox", name="关联行动卡").select_option(label="不关联")
     expect(dialog.get_by_role("button", name="设为行动卡")).to_have_count(0)
-    dialog.get_by_role("combobox", name="关联行动卡").click()
-    page.get_by_role("option", name=new_title).click()
+    dialog.get_by_role("combobox", name="关联行动卡").select_option(label=new_title)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
     dialog.get_by_role("button", name="查看行动卡").click()
-    expect(page.locator("h1")).to_have_text(new_title)
+    expect(page.get_by_role("heading", level=1, name=new_title)).to_be_visible()
     expect(page.get_by_text("三楼会议室").first).to_be_visible()
     if shots:
         page.screenshot(path=shots / f"{tag}-3-card.png")
@@ -79,7 +77,7 @@ def run(browser, url, shots, viewport, tag, title):
     expect(dialog.get_by_label("名称")).to_have_value(new_title)
     expect(dialog.get_by_role("button", name="查看行动卡")).to_be_visible()
     expect(dialog.get_by_role("button", name="设为行动卡")).to_have_count(0)
-    dialog.get_by_role("button", name="取消").click()
+    dialog.get_by_role("button", name="关闭").click()
 
     assert not errors, errors
     assert not http_errors, http_errors
