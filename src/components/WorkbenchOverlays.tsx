@@ -10,7 +10,7 @@ interface Props {
   overview?: Overview; setup?: Setup;
   category: string;
   refresh: () => Promise<void>; changed: () => Promise<void>;
-  openCard: (id: string) => void; openCreate: (tab?: "card" | "schedule") => void;
+  openCard: (id: string, dispatch?: boolean, highlight?: "progress") => void; openCreate: (tab?: "card" | "schedule") => void;
   openCalendarCreate?: () => void;
   routeTab?: string;
   setCategory: (category: string) => void;
@@ -57,7 +57,7 @@ export function WorkbenchOverlays({ overlay, close, overview, setup, category,
   }
   if (overlay === "palette") {
     return <NextDialog key={overlay} title={definition.title} onClose={close} wide className="next-modal-dialog-palette" data-feature="SHELL-02.02 SHELL-04.01">
-      <NextCommandPalette view={view} cardId={cardId} routeTab={routeTab} refresh={refresh} />
+      <NextCommandPalette view={view} cardId={cardId} routeTab={routeTab} refresh={refresh} viewResult={id => openCard(id, false, "progress")} />
     </NextDialog>;
   }
   if (overlay === "setup") {

@@ -44,6 +44,10 @@ export interface CardPageProps {
   openDesk: (id?: string, runId?: string) => void;
   selectedAssistantKeys?: string[];
   dispatchFirst?: boolean;
+  /** 带着「看结果」的意图进来：展开进展记录并高亮新加的那条。 */
+  highlightProgress?: boolean;
+  /** 打开命令面板（里面有「派单进展」，回答提问、确认回写都在那里）。 */
+  openPalette?: () => void;
   calendarRevision: number;
   dispatchRevision: number;
   openCalendarEntry: (entryId: string) => void;
@@ -85,7 +89,7 @@ export interface InboxPageProps {
   candidateMessage: string;
   setCandidateMessage: (message: string) => void;
   refresh: () => Promise<void>;
-  openCard: (id: string) => void;
+  openCard: (id: string, highlight?: "progress") => void;
   openEntry: (id: string) => void;
   openSettings: () => void;
   headerSlot?: HTMLDivElement | null;

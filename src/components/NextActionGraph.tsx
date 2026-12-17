@@ -4,7 +4,7 @@ import { Maximize2, Minimize2, Plus, Trash2, UserRound } from "lucide-react";
 import { stepStates, type Agent, type Graph, type Step } from "@/lib/model";
 import { cn } from "@/lib/utils";
 import { matchAssistantIcon, NextStatusBadge } from "./NextBoardStatus";
-import { NextButton, NextSelect, NextDisabledReason } from "./next-ui";
+import { NextButton, NextSelect, NextDisabledReason, NextNotice } from "./next-ui";
 
 interface NextActionGraphProps {
   graph: Graph;
@@ -17,6 +17,9 @@ interface NextActionGraphProps {
   fullscreen: boolean;
   onToggleFullscreen: () => void;
   tabsSlot?: React.ReactNode;
+  /** 保存失败的原因；有值时在步骤编辑区旁显示，并给「重试」。 */
+  saveError?: string;
+  onRetry?: () => void;
 }
 
 function StepOwnerTag({ owner, agents }: { owner: Step["owner"]; agents?: string[] }) {
@@ -62,6 +65,8 @@ export function NextActionGraph({
   fullscreen,
   onToggleFullscreen,
   tabsSlot,
+  saveError,
+  onRetry,
 }: NextActionGraphProps) {
   const [active, setActive] = useState("");
   const [selectedEdge, setSelectedEdge] = useState("");
@@ -636,6 +641,13 @@ export function NextActionGraph({
         {step && (
           <div data-feature="CARD-04.09" className="next-graph-editor-bar">
             <span className="next-muted-xs font-bold">编辑步骤</span>
+            {saveError && (
+              <NextNotice
+                tone="danger"
+                className="w-full basis-full"
+                action={<NextButton size="sm" variant="secondary" disabled={saving} onClick={onRetry}>重试</NextButton>}
+              >{saveError}</NextNotice>
+            )}
             <textarea
               className="next-field-textarea next-zone-textarea w-full basis-full"
               rows={1}
@@ -729,6 +741,12 @@ export function NextActionGraph({
               <span>删除步骤</span>
             </NextButton>
           </div>
+        )}
+        {saveError && !step && (
+          <NextNotice
+            tone="danger"
+            action={<NextButton size="sm" variant="secondary" disabled={saving} onClick={onRetry}>重试</NextButton>}
+          >{saveError}</NextNotice>
         )}
       </div>
     </>

@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 import { Check, ChevronLeft, Copy, FolderOpen, Paperclip, Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ActivityEntry, AttachmentCandidate } from "@/lib/apiTypes";
-import { describeActivity } from "@/lib/cardActivity";
+import { mergeActivity } from "@/lib/cardActivity";
+import { NextCardAttention } from "./NextCardAttention";
+import { useProgressHighlight } from "@/hooks/useProgressHighlight";
 import { formatEntrySchedule } from "@/lib/calendarCardLinks";
 import type { CalendarEntry } from "@/lib/calendarWeek";
 import { updateDispatchDraft, useDispatchDraft } from "@/lib/dispatchDrafts";
@@ -178,8 +180,7 @@ function NextCardActivityList({
       {entries && !entries.length && <NextEmpty>还没有动态。</NextEmpty>}
       {!!entries?.length && (
         <ol className="grid gap-2">
-          {entries.map((entry) => {
-            const view = describeActivity(entry);
+          {mergeActivity(entries).map(({ entry, view, count }) => {
             return (
               <li key={entry.id} data-activity-kind={entry.actor.kind} className="next-list-row">
                 <div className="min-w-0 flex-1 grid gap-1">
@@ -187,7 +188,7 @@ function NextCardActivityList({
                     <span className="font-bold text-xs">{view.who}</span>
                     {view.reason && <span className="next-muted-xs">{view.reason}</span>}
                   </div>
-                  <p className="break-words text-sm">{view.what}</p>
+                  <p className="break-words text-sm">{view.what}{count > 1 && <span className="next-muted-xs ml-1.5 tabular-nums" aria-label={`合并了 ${count} 条相同记录`}>×{count}</span>}</p>
                   {view.source && <p className="next-muted-xs">来源：{view.source}</p>}
                 </div>
                 <time className="next-muted-xs shrink-0 tabular-nums" dateTime={entry.at}>
@@ -208,6 +209,8 @@ export function NextCardPage({
   openDesk,
   selectedAssistantKeys,
   dispatchFirst,
+  highlightProgress,
+  openPalette,
   calendarRevision,
   dispatchRevision,
   openCalendarEntry,
@@ -235,6 +238,8 @@ export function NextCardPage({
       openDesk={openDesk}
       selectedAssistantKeys={selectedAssistantKeys}
       dispatchFirst={dispatchFirst}
+      highlightProgress={highlightProgress}
+      openPalette={openPalette}
       calendarRevision={calendarRevision}
       dispatchRevision={dispatchRevision}
       openCalendarEntry={openCalendarEntry}
@@ -255,6 +260,8 @@ function NextCardWorkspace({
   openDesk,
   selectedAssistantKeys,
   dispatchFirst,
+  highlightProgress,
+  openPalette,
   calendarRevision,
   dispatchRevision,
   openCalendarEntry,
@@ -282,10 +289,11 @@ function NextCardWorkspace({
   const selectedAssistants = overview.agent_catalog.filter(
     (agent) => agent.settings_key && selectedAssistantKeys?.includes(agent.settings_key),
   );
-  const { graph, saving, graphError, saveGraph, waitForSave, ensureSaved } = useCardGraph(card, refresh);
+  const { graph, saving, graphError, retrySave, saveGraph, waitForSave, ensureSaved } = useCardGraph(card, refresh);
 
   const [progress, setProgress] = useState("");
   const [editingProgress, setEditingProgress] = useState(false);
+  const progressView = useProgressHighlight(!!highlightProgress, card.completed?.length ?? 0);
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityCount, setActivityCount] = useState<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -636,6 +644,9 @@ function NextCardWorkspace({
               </div>
             </div>
 
+            <NextCardAttention cardId={card.id} openPalette={openPalette}
+              revision={(calendarRevision ?? 0) + dispatchRevision + (card.completed?.length ?? 0)} />
+
             <div>
               <label htmlFor={titleInputId} className="sr-only">
                 行动卡标题
@@ -684,8 +695,9 @@ function NextCardWorkspace({
                   fullscreen={fullscreen}
                   onToggleFullscreen={() => setFullscreen((f) => !f)}
                   tabsSlot={tabsBar}
+                  saveError={graphError}
+                  onRetry={retrySave}
                 />
-                {graphError && <Notice error>{graphError}</Notice>}
               </>
             ) : (
               <>
@@ -722,6 +734,8 @@ function NextCardWorkspace({
             <NextDisclosure
               title="进展记录"
               count={card.completed?.length || 0}
+              open={progressView.open}
+              onToggle={(event) => progressView.setOpen(event.currentTarget.open)}
               summaryProps={{ "data-feature": "CARD-06.01" } as object}
             >
               <>
@@ -746,9 +760,9 @@ function NextCardWorkspace({
                 ) : !card.completed?.length ? (
                   <NextEmpty>暂无进展记录，可在页头输入框快速追加。</NextEmpty>
                 ) : (
-                  <ol className="grid gap-2">
+                  <ol className="grid gap-2" ref={progressView.listRef}>
                     {card.completed.map((entry, idx) => (
-                      <li key={idx} className="next-list-row">
+                      <li key={idx} className={cn("next-list-row", idx === progressView.mark && "next-card-new-progress")}>
                         <span className="next-muted-xs tabular-nums shrink-0">{idx + 1}.</span>
                         <span className="min-w-0 flex-1 break-words">{entry}</span>
                       </li>

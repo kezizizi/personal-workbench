@@ -167,7 +167,7 @@ export function App() {
     setOverlay(undefined);
   }
   function go(hash: string) { setOverlay(undefined); location.hash = hash; }
-  function openCard(id: string, dispatch = false) { go(routeHash({ region: "board", cardId: id, dispatch })); }
+  function openCard(id: string, dispatch = false, highlight?: "progress") { go(routeHash({ region: "board", cardId: id, dispatch, highlight })); }
   function openDesk(id = "", runId = "") { go(routeHash({ region: "dispatch", cardId: id, runId })); }
   async function changed() { await refresh(); close(); }
   function openCreate() { setOverlay("create"); }
@@ -242,6 +242,7 @@ export function App() {
     if (cardId) {
       return <NextCardPage card={card} overview={overview} openDesk={openDesk}
         selectedAssistantKeys={setup?.settings.tools} dispatchFirst={route.region === "board" && route.dispatch}
+        highlightProgress={route.region === "board" && route.highlight === "progress"} openPalette={() => setOverlay("palette")}
         calendarRevision={data.calendarRevision} dispatchRevision={data.dispatchRevision}
         openCalendarEntry={entryId => { setLocatedSource(entryId); go(routeHash({ region: "calendar" })); }}
         refresh={refresh} refreshDispatch={refreshDispatch} close={() => go("#/")} pinned={card ? pins.includes(card.id) : false}
@@ -263,7 +264,7 @@ export function App() {
           categoryDeleted={async () => { setCategory("@all"); await refresh(); }} />;
       case "inbox":
         return <NextInboxPage overview={overview} setup={setup} candidateMessage={candidateMessage}
-          setCandidateMessage={setCandidateMessage} refresh={refresh} openCard={id => openCard(id)}
+          setCandidateMessage={setCandidateMessage} refresh={refresh} openCard={(id, highlight) => openCard(id, false, highlight)}
           openEntry={id => { setLocatedSource(id); go(routeHash({ region: "calendar" })); }}
           openSettings={() => go(routeHash({ region: "settings", tab: "messages" }))} headerSlot={inboxHeaderSlot} />;
       case "dispatch":

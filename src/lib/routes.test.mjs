@@ -12,6 +12,13 @@ test("parses the five fixed regions and the card detail page", () => {
   assert.deepEqual(parseRoute("#/dispatch/C1/S1"), { region: "dispatch", cardId: "C1", runId: "S1" });
 });
 
+test("a card address can carry the highlight-progress intent", () => {
+  assert.deepEqual(parseRoute("#/card/C1?highlight=progress"), { region: "board", cardId: "C1", dispatch: false, highlight: "progress" });
+  assert.deepEqual(parseRoute("#/card/C1"), { region: "board", cardId: "C1", dispatch: false });
+  assert.equal(routeHash({ region: "board", cardId: "C1", highlight: "progress" }), "#/card/C1?highlight=progress");
+  assert.equal(routeHash({ region: "board", cardId: "C1" }), "#/card/C1");
+});
+
 test("keeps the legacy workspace address as a dispatch alias", () => {
   assert.deepEqual(parseRoute("#/workspace/C1"), { region: "dispatch", cardId: "C1", runId: "" });
   assert.deepEqual(parseRoute("#/unknown"), { region: "board" });

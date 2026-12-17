@@ -65,3 +65,15 @@ test("overlapping CSRF failures share one refresh and each POST is retried once"
   assert.equal(refreshes, 1);
   assert.deepEqual(tokens, ["expired", "expired", "renewed", "renewed"]);
 });
+
+test("network failures become a Chinese ApiError with the network code", async t => {
+  t.mock.method(globalThis, "fetch", async () => { throw new TypeError("Failed to fetch"); });
+  await assert.rejects(api.overview(), error =>
+    error instanceof ApiError && error.code === "network" && error.status === 0
+    && error.message === "没连上工作台，这次改动没有保存。确认工作台在运行后重试。");
+});
+
+test("cancelled requests keep their AbortError", async t => {
+  t.mock.method(globalThis, "fetch", async () => { throw new DOMException("aborted", "AbortError"); });
+  await assert.rejects(api.overview(), error => error.name === "AbortError");
+});
