@@ -125,6 +125,7 @@
 | 跑哪些测试 | worker 只跑：`npm run typecheck`、`npm run lint:css`、`npm test`、`npm run build`，加与自己改动相关的单个测试，例如 `py -3.15 workbench/tests/<名称>_test.py`（先设 `WORKBENCH_MODE=test` 和全新 `WORKBENCH_DATA_DIR`）；不整体跑 `workbench/tests/run_all.py`，完整测试由协调者在合并前跑一次 |
 | 起一个合成数据实例看效果 | `py -3.15 workbench/fixture_instance.py --background`（`--reset` 重置，`--stop` 关闭），实现见 `workbench/fixture_instance.py`、`workbench/fixture_data.py`；绝不使用正式端口 19065 |
 | 视觉巡检 | `py -3.15 workbench/patrol.py --start-fixture`，状态清单 `docs/ux/patrol-states.json` |
+| 量任务步数与中断恢复 | `scripts/ux_tasks/`（`scripts/ux_tasks/harness.py` 计点击、切页、决定；`scripts/ux_tasks/interrupt.py` 跑中断矩阵），基线与问题见 `docs/ux/audit/2026-12-17-task-flows.md`；只连 19066 |
 | 查决策与术语 | `GLOSSARY.md`、`docs/adr/`、`docs/PRODUCT_SPEC.md`、各页决定文档 `docs/ux/pages/*.md` |
 | 隐私扫描 | `workbench/tests/privacy_scan_test.py`：文档与夹具不写真实姓名、邮箱、本机路径 |
 
