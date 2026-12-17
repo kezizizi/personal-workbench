@@ -37,3 +37,16 @@ test("promptHandEdited ignores automatic goal and directory sync but sees manual
   assert.equal(promptHandEdited({ ...input, generatedPrompt: undefined, prompt: "随便" }), false);
   assert.equal(promptHandEdited({ ...input, dir: undefined, prompt }), false);
 });
+
+import { restoreUndoSnapshot } from "./dispatchPromptSync.ts";
+
+test("restoreUndoSnapshot re-applies the current directory to the restored hand-edited prompt", () => {
+  const handEdited = `${prompt}\n我手改的一句`;
+  const restored = restoreUndoSnapshot({ prompt: handEdited, generatedPrompt: prompt }, "D:/now");
+  assert.ok(restored.prompt.includes("- 执行目录：D:/now\n"));
+  assert.ok(restored.prompt.endsWith("我手改的一句"));
+  assert.ok(restored.generatedPrompt.includes("- 执行目录：D:/now"));
+  // 没有生成稿、或 Orca（不同步目录）时原样返回
+  assert.equal(restoreUndoSnapshot({ prompt: handEdited }, "D:/now").generatedPrompt, undefined);
+  assert.equal(restoreUndoSnapshot({ prompt: handEdited, generatedPrompt: prompt }).prompt, handEdited);
+});

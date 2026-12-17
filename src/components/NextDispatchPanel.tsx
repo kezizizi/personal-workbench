@@ -21,39 +21,15 @@ import {
 import { useAction } from "./shared";
 import { assistantQuotaText } from "@/lib/assistantQuota";
 import { hasAssistantStatus, useAssistantStatus } from "@/hooks/useAssistantStatus";
-import { matchAssistantIcon } from "./NextBoardStatus";
+import { AssistantAvatar, AVAILABILITY_LABELS, normalizeOrcaPath } from "./NextDispatchPanelParts";
 import { NextDispatchSkillField } from "./NextDispatchSkillField";
 import { NextDispatchHistoryList } from "./NextDispatchHistory";
 import { NextDispatchPromptNotes } from "./NextDispatchPromptNotes";
 import { NextDispatchWorkdir } from "./NextDispatchWorkdir";
-import { promptHandEdited } from "@/lib/dispatchPromptSync";
-import { useWorkdirLineSync } from "@/hooks/useWorkdirLineSync";
+import { useDispatchPromptState } from "@/hooks/useDispatchPromptState";
 import { NextButton, NextDisabledReason, NextDisclosure, NextEmpty, NextSegmented, NextSelect, NextSwitch } from "./next-ui";
 
-const AVAILABILITY_LABELS: Record<string, string> = {
-  available: "可用",
-  not_installed: "未安装",
-  unsupported: "未接入",
-  unavailable: "不可用",
-  unknown: "待确认",
-};
-
 const BUILTIN_AGENTS = ["Claude", "Codex", "Antigravity", "DeepSeek"];
-
-const normalizeOrcaPath = (path: string) => {
-  const normalized = path.trim().replaceAll("\\", "/").replace(/\/+$/, "");
-  return /^(?:[a-z]:|\/\/)/i.test(normalized) ? normalized.toLowerCase() : normalized;
-};
-
-function AssistantAvatar({ name }: { name: string }) {
-  const icon = matchAssistantIcon(name);
-  if (!icon) return null;
-  return (
-    <span className="next-dp-avatar" aria-hidden="true">
-      <img src={icon.src} alt="" className={icon.boosted ? "is-boosted" : undefined} />
-    </span>
-  );
-}
 
 export function NextDispatchPanel({
   card,
@@ -84,7 +60,6 @@ export function NextDispatchPanel({
   localSkills?: LocalSkill[];
   dispatchRevision: number;
   beforeDispatch: () => Promise<void>;
-  /** 执行目录是卡片字段：输入走卡片的未保存修改，选择工作区直接保存（与右栏共用）。 */
   onWorkspaceDirChange: (value: string) => void;
   onPickWorkspace: () => Promise<string>;
   onApplyGeneratedBrief: (fields: { goal: string; completion_criteria: string }) => void;
@@ -323,7 +298,7 @@ export function NextDispatchPanel({
     leadAgent,
     manualSkills,
     options,
-    orca ? orcaDirectory : null, // 本机运行只改执行目录不作废指令，只替换提示词里那一行
+    orca ? orcaDirectory : null, // 本机只改执行目录不作废指令
     card.attachments,
     card.name,
     card.next_schedule?.due_at || card.next_schedule?.start_at,
@@ -399,14 +374,9 @@ export function NextDispatchPanel({
   ];
 
   const needsGenerate = !prompt.trim() || !draft.evidence || promptScope !== scopeKey;
-  const handEdited = promptHandEdited({
-    prompt, generatedPrompt: draft.generatedPrompt, goal: cardGoal.trim(), completionCriteria: cardCriteria.trim(),
-    dir: orca ? undefined : card.workspace_dir || "",
+  const promptState = useDispatchPromptState({
+    cardId: card.id, draft, orca, dir: card.workspace_dir || "", goal: cardGoal.trim(), criteria: cardCriteria.trim(),
   });
-  useWorkdirLineSync(card.id, card.workspace_dir || "", !orca, prompt);
-  // 缺执行目录的本机运行：生成之前就在面板里填；填了之后输入框保留（不能一输入第一个字就消失）。
-  const [showWorkdir, setShowWorkdir] = useState(() => !orca && !card.workspace_dir?.trim());
-  useEffect(() => { if (!orca && !card.workspace_dir?.trim()) setShowWorkdir(true); }, [orca, card.workspace_dir]);
 
   // 多助手时后端只使用主导助手的模型与推理强度，只为它显示和校验。
   const optionTargets = multi ? targets.filter((target) => target.name === leadAgent) : displayTargets;
@@ -484,8 +454,7 @@ export function NextDispatchPanel({
           : card.completion_criteria ?? "";
       return {
         briefPending: true,
-        workdir: card.workspace_dir || "",
-        undoPrompt: handEdited ? prompt : undefined,
+        ...promptState.onGenerated(),
         prompt: result.prompt,
         generatedPrompt: result.prompt,
         goal: briefGoal,
@@ -959,7 +928,7 @@ export function NextDispatchPanel({
             skills={localSkills}
             value={prompt}
             disabled={busy}
-            onChange={(nextPrompt) => update({ prompt: nextPrompt, undoPrompt: undefined })}
+            onChange={(nextPrompt) => update({ prompt: nextPrompt, undoSnapshot: undefined })}
             onSkill={(value, name) => selectSkill("prompt", value, name)}
           />
           <p className="next-muted-xs">
@@ -1040,10 +1009,7 @@ export function NextDispatchPanel({
           </div>
         </NextDisclosure>
 
-      {!orca && showWorkdir && (
-        <NextDispatchWorkdir value={card.workspace_dir || ""} onChange={onWorkspaceDirChange} onPick={onPickWorkspace} />
-      )}
-
+      <NextDispatchWorkdir local={!orca} value={card.workspace_dir || ""} onChange={onWorkspaceDirChange} onPick={onPickWorkspace} />
       {/* 主按钮行：生成指令 / 发给助手 / 发送到 Orca + 用模型润色指令 + 重新生成/取消生成 */}
       <div className="next-dp-actions-bar">
         <NextButton
@@ -1106,9 +1072,9 @@ export function NextDispatchPanel({
       <NextDispatchPromptNotes
         hasPrompt={Boolean(prompt)}
         conditionsChanged={promptScope !== scopeKey}
-        handEdited={handEdited}
-        undoPrompt={draft.undoPrompt}
-        onUndo={() => update({ prompt: draft.undoPrompt, undoPrompt: undefined })}
+        handEdited={promptState.handEdited}
+        hasUndo={promptState.hasUndo}
+        onUndo={promptState.undo}
       />
       {adapterError && <div className="next-dp-notice-error">{adapterError}</div>}
       {draft.notice && <div className="next-dp-notice-info">{draft.notice}</div>}

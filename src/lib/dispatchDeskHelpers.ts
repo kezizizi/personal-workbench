@@ -185,12 +185,18 @@ export function pendingQuestion(run: Pick<AgentRun, "open_question">, events?: A
   return run.open_question || "";
 }
 
-/** 运行已经结束（done），但最后还有一个没回答的提问：这时不能写「已完成」。 */
-export function awaitingAnswer(run: Pick<AgentRun, "state" | "open_question">, events?: AgentEvent[]): boolean {
-  return run.state === "done" && Boolean(pendingQuestion(run, events));
+type QuestionRun = Pick<AgentRun, "state" | "open_question"> & Partial<Pick<AgentRun, "parent_run_id" | "role">>;
+
+/** 分工子运行：提问和核验都归主导运行管，不单独提示「等你回答」。 */
+export const isSubRun = (run: Partial<Pick<AgentRun, "parent_run_id" | "role">>) => Boolean(run.parent_run_id) || run.role === "assignment";
+
+/** 运行已经结束（done、失败或中断），但最后还有一个没回答的提问；分工子运行不算（与卡片页提示条一致）。 */
+export function awaitingAnswer(run: QuestionRun, events?: AgentEvent[]): boolean {
+  return run.state !== "running" && run.state !== "queued" && !isSubRun(run) && Boolean(pendingQuestion(run, events));
 }
 
-/** 运行状态的显示文字：等你回答优先于已完成。 */
-export function runStateLabel(run: Pick<AgentRun, "state" | "open_question">, events?: AgentEvent[]): string {
-  return awaitingAnswer(run, events) ? "等你回答" : runStateLabels[run.state] || "状态未知";
+/** 运行状态的显示文字：有未回答的提问时写「等你回答」，失败或中断的运行保留这条信息；其余照常。 */
+export function runStateLabel(run: QuestionRun, events?: AgentEvent[]): string {
+  if (!awaitingAnswer(run, events)) return runStateLabels[run.state] || "状态未知";
+  return run.state === "done" ? "等你回答" : `等你回答 · ${runStateLabels[run.state]}`;
 }

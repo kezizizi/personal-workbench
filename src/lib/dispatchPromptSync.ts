@@ -29,3 +29,15 @@ export function promptHandEdited(input: {
   if (dir !== undefined) expected = replaceWorkdirLine(expected, dir);
   return prompt.trimEnd() !== expected.trimEnd();
 }
+
+/** 撤回：恢复重新生成前被冲掉的手改提示词（和当时的生成稿），目录行按当前卡片的执行目录再替换一次。`dir` 为 undefined（Orca）不替换。 */
+export function restoreUndoSnapshot(
+  snapshot: { prompt: string; generatedPrompt?: string },
+  dir?: string,
+): { prompt: string; generatedPrompt?: string } {
+  if (dir === undefined) return { prompt: snapshot.prompt, generatedPrompt: snapshot.generatedPrompt };
+  return {
+    prompt: replaceWorkdirLine(snapshot.prompt, dir),
+    generatedPrompt: snapshot.generatedPrompt === undefined ? undefined : replaceWorkdirLine(snapshot.generatedPrompt, dir),
+  };
+}

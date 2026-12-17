@@ -5,7 +5,7 @@ def q1(t):
     t.goto(""); t.pg.get_by_role("article").filter(has_text="整理季度产品路线图").get_by_role("button", name="打开").click(); t.pg.wait_for_timeout(800)
     t.click("tab","派单"); t.fill("textbox","补充交付要求","[[basic]] x"); t.click("button","生成指令"); t.pg.wait_for_timeout(1500)
     pp = t.loc("textbox","派单提示词"); pp.fill(pp.input_value()+"\n我手改的一句"); t.pg.wait_for_timeout(400)
-    t.fill("textbox","执行目录",WS_DIR); t.pg.wait_for_timeout(800)
+    t.fill("textbox","执行目录",WS_DIR); t.loc("textbox","执行目录").blur(); t.pg.wait_for_timeout(800)
     if t.pg.get_by_role("button", name="生成指令").count():  # 改前：填目录会作废指令，要再生成一次；改后只替换目录那一行
         t.click("button","生成指令"); t.pg.wait_for_timeout(1500)
     kept = "我手改的一句" in t.loc("textbox","派单提示词").input_value()

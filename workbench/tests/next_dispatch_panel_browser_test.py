@@ -293,7 +293,8 @@ def run_suite():
             # DISPATCH-06.03: 手改提示词后只改执行目录 —— 指令不作废，只替换「执行目录：」那一行，手改保留
             prompt_box = panel.get_by_role("textbox", name="派单提示词")
             prompt_box.fill(prompt_box.input_value() + "\n我手改的一句")
-            expect(panel.get_by_text("重新生成会覆盖你对提示词的修改")).to_be_visible()
+            # 没有条件变化时，不常驻「会覆盖」的警告
+            assert panel.get_by_text("重新生成会覆盖你对提示词的修改").count() == 0
             dir_box = card_root.get_by_role("textbox", name="执行目录").first
             original_dir = dir_box.input_value()
             dir_box.fill("D:/ws/new-dir")
@@ -307,7 +308,10 @@ def run_suite():
             dir_box.fill("")
             workdir = panel.locator("[data-feature='DISPATCH-06.01']")
             expect(workdir).to_be_visible()
-            workdir.get_by_role("textbox", name="执行目录").fill(original_dir)
+            workdir_input = workdir.get_by_role("textbox", name="执行目录")
+            workdir_input.fill(original_dir)
+            assert "- 执行目录：未设置" in prompt_box.input_value(), "失焦前不改提示词"
+            workdir_input.blur()
             expect(workdir).to_be_visible()
             expect(card_root.get_by_role("textbox", name="执行目录")).to_have_count(2)
             for box in card_root.get_by_role("textbox", name="执行目录").all():
@@ -323,6 +327,8 @@ def run_suite():
             panel.get_by_role("button", name="撤回，恢复我改的版本").click()
             assert "我手改的一句" in prompt_box.input_value()
             assert panel.get_by_role("button", name="撤回，恢复我改的版本").count() == 0
+            assert panel.get_by_text("派单条件已变更").count() == 0
+            assert "- 执行目录：" + original_dir in prompt_box.input_value()
 
             # 5. DISPATCH-01.02: Switch to 交给 Orca -> Orca unavailable state, no "Orca 首发助手" select
             channel_group = panel.locator("[data-feature='DISPATCH-01.02']").first

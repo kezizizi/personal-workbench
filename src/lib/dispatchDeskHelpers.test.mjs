@@ -167,5 +167,16 @@ test("a finished run with an unanswered question shows 等你回答 instead of �
   assert.equal(runStateLabel(asked), "等你回答");
   assert.equal(runStateLabel({ state: "done", open_question: "" }), "已完成");
   assert.equal(runStateLabel({ state: "running", open_question: "x" }), "运行中");
-  assert.equal(runStateLabel({ state: "failed", open_question: "x" }), "失败");
+  assert.equal(runStateLabel({ state: "failed", open_question: "x" }), "等你回答 · 失败");
+});
+
+test("sub-runs never show 等你回答, and failed or interrupted runs with a question keep their state", () => {
+  const asked = { open_question: "用哪个分支？" };
+  assert.equal(awaitingAnswer({ ...asked, state: "done", role: "assignment" }), false);
+  assert.equal(awaitingAnswer({ ...asked, state: "done", parent_run_id: "run-lead" }), false);
+  assert.equal(runStateLabel({ ...asked, state: "done", role: "assignment" }), "已完成");
+  assert.equal(runStateLabel({ ...asked, state: "failed", role: "lead" }), "等你回答 · 失败");
+  assert.equal(runStateLabel({ ...asked, state: "interrupted" }), "等你回答 · 已中断");
+  assert.equal(runStateLabel({ ...asked, state: "queued" }), "排队中");
+  assert.equal(runStateLabel({ state: "failed", open_question: "" }), "失败");
 });

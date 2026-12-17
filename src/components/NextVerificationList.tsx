@@ -59,24 +59,24 @@ export function NextVerificationRows({ queue, onView, hideSettled }: { queue: Ve
   const { pending } = queue;
   const settled = hideSettled ? [] : queue.settled;
   if (!pending.length && !settled.length) return null;
-  return <div className="nov-stack">
+  return <div className="next-verify-list">
     {queue.error && <NextNotice tone="danger">{queue.error}</NextNotice>}
-    {pending.length > 0 && <span className="nov-hint">待核验进展（{pending.length}）：助手回写的内容确认后才会写进卡片</span>}
-    {pending.map(item => <div key={item.id} className="nov-sub">
-      <p className="nov-turn-text">{item.title}</p>
+    {pending.length > 0 && <span className="next-verify-hint">待核验进展（{pending.length}）：助手回写的内容确认后才会写进卡片</span>}
+    {pending.map(item => <div key={item.id} className="next-verify-item">
+      <p className="next-verify-text">{item.title}</p>
       <textarea rows={1} aria-label="退回原因" className="next-field-textarea" value={queue.reason(item.id)} placeholder="退回时写明原因（可不填）"
         onChange={event => queue.setReason(item.id, event.target.value)} />
-      <div className="nov-row nov-end">
+      <div className="next-verify-row is-end">
         <NextButton size="sm" variant="ghost" disabled={queue.busy} onClick={() => void queue.settle(item, "return")}>退回</NextButton>
         <NextButton size="sm" variant="primary" disabled={queue.busy} onClick={() => void queue.settle(item, "confirm")}>确认</NextButton>
       </div>
     </div>)}
-    {settled.map(({ item, command }) => <div key={item.id} className="nov-sub" role="status">
-      <p className="nov-turn-text">{item.title}</p>
+    {settled.map(({ item, command }) => <div key={item.id} className="next-verify-item" role="status">
+      <p className="next-verify-text">{item.title}</p>
       {command === "confirm"
-        ? <div className="nov-row nov-ok"><BadgeCheck className="size-4" aria-hidden="true" /><span>已应用到行动卡</span>
+        ? <div className="next-verify-row is-ok"><BadgeCheck className="size-4" aria-hidden="true" /><span>已应用到行动卡</span>
           {onView && <>· <NextButton size="sm" variant="ghost" disabled={queue.busy} onClick={onView}>查看</NextButton></>}</div>
-        : <p className="nov-hint">已退回，原因已记下。</p>}
+        : <p className="next-verify-hint">已退回，原因已记下。</p>}
     </div>)}
   </div>;
 }

@@ -24,6 +24,7 @@ import {
   isDuplicateAssignmentPrompt,
   mergeTimelineEvents,
   awaitingAnswer,
+  isSubRun,
   runStateLabel,
   stepLabels,
   type PendingRunAction,
@@ -459,7 +460,8 @@ export function NextRunTimeline({
   const waitingForYou = awaitingAnswer(run, events);
   const stateLabel = runStateLabel(run, events);
   const queue = useVerificationQueue({
-    match: (item) => item.verification.dispatch_id === run.id || (!!run.dispatch_id && item.verification.dispatch_id === run.dispatch_id),
+    // 分工子运行只列与自己匹配的；它的 dispatch_id 可能和主导运行相同，不能拿来匹配。
+    match: (item) => item.verification.dispatch_id === run.id || (!isSubRun(run) && !!run.dispatch_id && item.verification.dispatch_id === run.dispatch_id),
     refreshKey: `${run.id}|${run.updated_at}|${run.state}`,
     refresh,
   });

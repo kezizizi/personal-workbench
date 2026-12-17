@@ -289,8 +289,8 @@
 }
 
 .next-run-pill.is-awaiting {
-  background-color: var(--next-lilac-soft, rgb(var(--c-attention-soft)));
-  color: var(--next-lilac-text, rgb(var(--c-attention)));
+  background-color: var(--next-lilac-soft);
+  color: var(--next-lilac-text);
 }
 
 .next-run-pill.is-queued {
@@ -530,7 +530,11 @@
   max-width: 16rem;
 }
 
-.next-dispatch-composer-footer > .next-dispatch-send-error {
+.next-dispatch-composer-footer > .next-dispatch-pending-note {
+  margin-right: auto;
+}
+
+.next-dispatch-send-error {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -538,7 +542,7 @@
   gap: 8px;
   padding: 8px 12px;
   border-radius: var(--next-radius-md, 12px);
-  background-color: var(--next-danger-bg);
+  background-color: var(--next-danger-bg, rgb(var(--c-danger-soft)));
   color: var(--next-danger-text, rgb(var(--c-danger)));
   font-size: var(--next-text-xs, 0.8125rem);
   line-height: var(--next-leading-xs, 1.45);
@@ -547,10 +551,6 @@
 .next-dispatch-verify {
   list-style: none;
   padding-top: 8px;
-}
-
-.next-dispatch-pending-note {
-  margin-right: auto;
 }
 
 .next-dispatch-event-icon {

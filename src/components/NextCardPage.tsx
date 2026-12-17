@@ -393,7 +393,7 @@ function NextCardWorkspace({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
-  // 选择工作区：右栏和派单面板的「选择工作区」共用；选中即保存到卡片。返回要提示的错误（没有则为空）。
+  // 选择工作区（右栏与派单面板共用）：选中即保存；返回要提示的错误，没有则为空。
   const pickWorkspace = async (): Promise<string> => {
     setWorkspaceNotice("");
     setWorkspaceError("");
@@ -404,12 +404,7 @@ function NextCardWorkspace({
       return result.error || "";
     }
     await api.saveProject({ action: "update", id: card.id, workspace_dir: result.path });
-    setEdited((current) => {
-      if (!("workspace_dir" in current)) return current;
-      const next = { ...current };
-      delete next.workspace_dir;
-      return next;
-    });
+    setEdited(({ workspace_dir: _dropped, ...rest }) => rest);
     await refresh();
     setWorkspaceNotice(`已绑定工作区：${result.path}`);
     return "";

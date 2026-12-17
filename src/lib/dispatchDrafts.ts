@@ -22,7 +22,7 @@ export type DispatchDraft = {
   /** 提示词里「执行目录：」那一行对应的目录；本机运行只改目录时据此替换那一行。 */
   workdir?: string;
   /** 重新生成前被冲掉的手改提示词，给一次「撤回」。 */
-  undoPrompt?: string;
+  undoSnapshot?: { prompt: string; generatedPrompt?: string };
   evidence?: DispatchEvidence;
   promptScope: string;
   promptMeta: string;
