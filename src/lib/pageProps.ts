@@ -2,7 +2,7 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import type { ActiveDrag, DragPayload } from "@/components/BoardDrag";
 import type { Agent, Category, Overview, Project, Setup } from "@/lib/model";
 import type { Overlay } from "@/lib/overlays";
-import type { Region } from "@/lib/routes";
+import type { CardHighlight, CardOpenOptions, Region } from "@/lib/routes";
 
 export interface ShellPageProps {
   title: string;
@@ -27,7 +27,7 @@ export interface BoardPageProps {
   setCategory: (value: string) => void;
   status: string;
   search: string;
-  openCard: (id: string, dispatch?: boolean) => void;
+  openCard: (id: string, options?: CardOpenOptions) => void;
   pinCard: (id: string) => void;
   unpinCard: (id: string) => void;
   completeCard: (card: Project) => void;
@@ -44,6 +44,10 @@ export interface CardPageProps {
   openDesk: (id?: string, runId?: string) => void;
   selectedAssistantKeys?: string[];
   dispatchFirst?: boolean;
+  /** 每次带着「看结果」意图（?highlight=progress）到达，序号加一；0 表示没有。展开进展记录并高亮新加的那条。 */
+  highlightSeq?: number;
+  /** 打开命令面板（里面有「派单进展」，回答提问、确认回写都在那里）。 */
+  openPalette?: () => void;
   calendarRevision: number;
   dispatchRevision: number;
   openCalendarEntry: (entryId: string) => void;
@@ -63,7 +67,7 @@ export interface DispatchPageProps {
   cardId: string;
   runId: string;
   open: (id?: string, runId?: string) => void;
-  openCard: (id: string, dispatch?: boolean) => void;
+  openCard: (id: string, options?: CardOpenOptions) => void;
 }
 
 export interface CalendarPageProps {
@@ -85,7 +89,7 @@ export interface InboxPageProps {
   candidateMessage: string;
   setCandidateMessage: (message: string) => void;
   refresh: () => Promise<void>;
-  openCard: (id: string) => void;
+  openCard: (id: string, options?: CardOpenOptions) => void;
   openEntry: (id: string) => void;
   openSettings: () => void;
   headerSlot?: HTMLDivElement | null;

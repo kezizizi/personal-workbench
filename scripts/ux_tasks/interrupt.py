@@ -47,11 +47,14 @@ def f4(pg, ctx):
     pg.get_by_role("combobox", name="步骤状态").select_option(label="已完成"); pg.wait_for_timeout(2500)
     msgs = pg.locator("[role=status],[role=alert]").all_inner_texts()
     shown = pg.get_by_role("combobox", name="步骤状态").input_value()
-    ctx.set_offline(False); pg.wait_for_timeout(3000)
+    near = pg.locator(".next-graph-editor-bar").get_by_role("alert").count()  # 提示在步骤编辑区内
+    ctx.set_offline(False); pg.wait_for_timeout(1500)
+    retry = pg.get_by_role("button", name="重试").first; retry.click(); pg.wait_for_timeout(2500)
+    after_retry = pg.locator("[role=alert]").count()
     pg.reload(); pg.wait_for_timeout(1200)
     db = pg.get_by_role("button", name=re.compile("编写路线图对比表")).first.get_attribute("aria-label") or pg.get_by_role("button", name=re.compile("编写路线图对比表")).first.inner_text()
     pg.screenshot(path=str(OUT) + "/int-F-offline.png")
-    return {"结果": f"断网时界面显示状态={shown} 提示={[m.strip()[:80] for m in msgs if m.strip()]} 恢复网络后刷新，步骤显示={db}"}
+    return {"结果": f"断网时界面显示状态={shown} 提示={[m.strip()[:80] for m in msgs if m.strip()]} 提示在步骤编辑区内={bool(near)}；恢复网络后点「重试」，提示剩{after_retry}条；刷新后步骤显示={db}"}
 # G1 新建日程填一半 → 按 Esc / 刷新
 def g1(pg, ctx):
     go(pg, "calendar"); pg.get_by_role("button", name="新建日程").click(); pg.wait_for_timeout(400)
@@ -103,7 +106,11 @@ def b3(pg, ctx):
     pg.get_by_role("textbox", name="补充交付要求").fill("[[slow]] x"); pg.get_by_role("button", name="生成指令").click(); pg.wait_for_timeout(1500)
     pg.get_by_role("button", name="发给助手").click(); pg.wait_for_timeout(3000)
     before = db_rows("select state from runs where id not like 'run-fixture%'")
+    near = pg.locator(".next-graph-editor-bar").get_by_role("alert").count()
     restart_server_keep_data(); pg.wait_for_timeout(4000)
+    pg.get_by_role("button", name="重试").first.click(); pg.wait_for_timeout(2500)
+    after_retry = pg.locator("[role=alert]").count()
+    pg.reload(); pg.wait_for_timeout(1500)
     after = db_rows("select state, json_extract(body,'$.error') from runs where id not like 'run-fixture%'")
     pg.screenshot(path=str(OUT) + "/int-B-restart.png")
     head = pg.get_by_role("region", name=re.compile("运行时间线")).first.inner_text()[:160].replace("\n", " ") if pg.get_by_role("region", name=re.compile("运行时间线")).count() else ""
@@ -143,9 +150,13 @@ def f5(pg, ctx):
     msgs = [m.strip()[:80] for m in pg.locator("[role=status],[role=alert]").all_inner_texts() if m.strip()]
     shown = pg.get_by_role("combobox", name="步骤状态").input_value()
     pg.screenshot(path=str(OUT) + "/int-F-server-down.png")
+    near = pg.locator(".next-graph-editor-bar").get_by_role("alert").count()
     restart_server_keep_data(); pg.wait_for_timeout(4000)
+    pg.get_by_role("button", name="重试").first.click(); pg.wait_for_timeout(2500)
+    after_retry = pg.locator("[role=alert]").count()
+    pg.reload(); pg.wait_for_timeout(1500)
     after = pg.get_by_role("button", name=re.compile("编写路线图对比表")).first.inner_text().replace(chr(10), " ")
-    return {"结果": f"服务停掉时界面状态={shown} 提示={msgs}；服务恢复后（不刷新）步骤显示={after!r}"}
+    return {"结果": f"服务停掉时界面状态={shown} 提示={msgs}；提示在步骤编辑区内={bool(near)}；服务恢复后点「重试」，提示剩{after_retry}条；刷新后步骤显示={after!r}"}
 CELLS["F5"] = ("F", "改步骤状态", "服务停掉", f5)
 
 if __name__ == "__main__":

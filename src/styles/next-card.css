@@ -732,3 +732,25 @@ button.next-list-row:hover {
 .next-side-panel-card .next-copy-chip-input {
   text-overflow: ellipsis;
 }
+
+/* === 卡片页待处理提示条（CARD-08.01）：助手提问待回答、回写待核验 === */
+.next-card-attention {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 带着「看结果」的意图进卡片：新加的那条进展短暂高亮（高亮用类名加、去，渐变只在列表项上） */
+.next-card-progress-list > li {
+  border-radius: var(--next-radius-md);
+}
+
+.next-card-progress-list > li.next-card-new-progress {
+  background-color: var(--next-status-pending-bg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .next-card-progress-list > li {
+    transition: background-color 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}

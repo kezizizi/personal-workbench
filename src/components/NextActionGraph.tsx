@@ -4,7 +4,7 @@ import { Maximize2, Minimize2, Plus, Trash2, UserRound } from "lucide-react";
 import { stepStates, type Agent, type Graph, type Step } from "@/lib/model";
 import { cn } from "@/lib/utils";
 import { matchAssistantIcon, NextStatusBadge } from "./NextBoardStatus";
-import { NextButton, NextSelect, NextDisabledReason } from "./next-ui";
+import { NextButton, NextSelect, NextDisabledReason, NextNotice } from "./next-ui";
 
 interface NextActionGraphProps {
   graph: Graph;
@@ -17,6 +17,9 @@ interface NextActionGraphProps {
   fullscreen: boolean;
   onToggleFullscreen: () => void;
   tabsSlot?: React.ReactNode;
+  /** 保存失败的原因；有值时在步骤编辑区旁显示，并给「重试」。 */
+  saveError?: string;
+  onRetry?: () => void;
 }
 
 function StepOwnerTag({ owner, agents }: { owner: Step["owner"]; agents?: string[] }) {
@@ -62,6 +65,8 @@ export function NextActionGraph({
   fullscreen,
   onToggleFullscreen,
   tabsSlot,
+  saveError,
+  onRetry,
 }: NextActionGraphProps) {
   const [active, setActive] = useState("");
   const [selectedEdge, setSelectedEdge] = useState("");
@@ -91,6 +96,14 @@ export function NextActionGraph({
   const arrowId = useId();
   const layoutDisabledId = useId();
   const step = graph.nodes.find((node) => node.id === active);
+  // 保存失败：在步骤编辑区内就近显示（没选中步骤时显示在图下方），带「重试」。
+  const saveNotice = saveError && (
+    <NextNotice
+      tone="danger"
+      className="w-full basis-full"
+      action={<NextButton size="sm" variant="secondary" disabled={saving} onClick={onRetry}>重试</NextButton>}
+    >{saveError}</NextNotice>
+  );
 
   useEffect(() => () => { edgeCleanupRef.current?.(); }, []);
 
@@ -636,6 +649,7 @@ export function NextActionGraph({
         {step && (
           <div data-feature="CARD-04.09" className="next-graph-editor-bar">
             <span className="next-muted-xs font-bold">编辑步骤</span>
+            {saveNotice}
             <textarea
               className="next-field-textarea next-zone-textarea w-full basis-full"
               rows={1}
@@ -730,6 +744,7 @@ export function NextActionGraph({
             </NextButton>
           </div>
         )}
+        {!step && saveNotice}
       </div>
     </>
   );

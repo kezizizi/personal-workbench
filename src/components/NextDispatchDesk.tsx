@@ -118,7 +118,7 @@ export function NextDispatchDesk({
                       <NextButton
                         data-feature="DISPATCH-05.01"
                         variant="secondary" size="sm"
-                        onClick={() => openCard(item.card!.id, false)}
+                        onClick={() => openCard(item.card!.id)}
                       >
                         <span>打开行动卡</span>
                         <ArrowUpRight className="size-3.5" aria-hidden="true" />
@@ -245,7 +245,7 @@ export function NextDispatchDesk({
                 <NextButton
                   data-feature="DISPATCH-05.01"
                   variant="primary"
-                  onClick={() => openCard(requestedActiveCard.id, true)}
+                  onClick={() => openCard(requestedActiveCard.id, { dispatch: true })}
                 >
                   <Send className="size-4" aria-hidden="true" />
                   <span>去行动卡派单</span>
@@ -254,7 +254,7 @@ export function NextDispatchDesk({
                 <NextButton
                   data-feature="DISPATCH-05.01"
                   variant="primary"
-                  onClick={() => openCard(requestedCard.id, false)}
+                  onClick={() => openCard(requestedCard.id)}
                 >
                   <ArrowUpRight className="size-4" aria-hidden="true" />
                   <span>打开行动卡</span>

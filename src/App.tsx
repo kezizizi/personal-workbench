@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { cardStates, closedCardStates as closedStates, type Project } from "@/lib/model";
 import type { Overlay } from "@/lib/overlays";
 import { LeaveGuardContext, type LeaveGuardConfig } from "@/lib/leaveGuard";
-import { parseRoute, routeHash, type Region } from "@/lib/routes";
+import { parseRoute, routeHash, type CardOpenOptions, type Region } from "@/lib/routes";
 import { WorkbenchOverlays } from "@/components/WorkbenchOverlays";
 import { useWorkbench } from "@/hooks/useWorkbench";
 import { DragOverlay, useBoardDrag } from "@/components/BoardDrag";
@@ -41,6 +41,8 @@ export function App() {
   const data = useWorkbench();
   const { overview, setup, refresh, refreshDispatch } = data;
   const [route, setRoute] = useState(() => parseRoute(location.hash));
+  // 每次带着 ?highlight 到达就加一：同一张卡上连续两次「看结果」也各触发一次。
+  const [highlightSeq, setHighlightSeq] = useState(() => (parseRoute(location.hash) as { highlight?: string }).highlight ? 1 : 0);
   const [overlay, setOverlay] = useState<Overlay>();
   const [candidateMessage, setCandidateMessage] = useState("");
   const [locatedSource, setLocatedSource] = useState("");
@@ -118,7 +120,9 @@ export function App() {
       }
       bypassGuardRef.current = false;
       lastSafeHashRef.current = location.hash;
-      setRoute(parseRoute(location.hash));
+      const next = parseRoute(location.hash);
+      if ("highlight" in next && next.highlight) setHighlightSeq(seq => seq + 1);
+      setRoute(next);
       setCreatingEntry(pendingCalendarCreateRef.current);
       pendingCalendarCreateRef.current = false;
       window.scrollTo(0, 0);
@@ -167,7 +171,7 @@ export function App() {
     setOverlay(undefined);
   }
   function go(hash: string) { setOverlay(undefined); location.hash = hash; }
-  function openCard(id: string, dispatch = false) { go(routeHash({ region: "board", cardId: id, dispatch })); }
+  function openCard(id: string, { dispatch = false, highlight }: CardOpenOptions = {}) { go(routeHash({ region: "board", cardId: id, dispatch, highlight })); }
   function openDesk(id = "", runId = "") { go(routeHash({ region: "dispatch", cardId: id, runId })); }
   async function changed() { await refresh(); close(); }
   function openCreate() { setOverlay("create"); }
@@ -242,6 +246,7 @@ export function App() {
     if (cardId) {
       return <NextCardPage card={card} overview={overview} openDesk={openDesk}
         selectedAssistantKeys={setup?.settings.tools} dispatchFirst={route.region === "board" && route.dispatch}
+        highlightSeq={highlightSeq} openPalette={() => setOverlay("palette")}
         calendarRevision={data.calendarRevision} dispatchRevision={data.dispatchRevision}
         openCalendarEntry={entryId => { setLocatedSource(entryId); go(routeHash({ region: "calendar" })); }}
         refresh={refresh} refreshDispatch={refreshDispatch} close={() => go("#/")} pinned={card ? pins.includes(card.id) : false}
@@ -263,7 +268,7 @@ export function App() {
           categoryDeleted={async () => { setCategory("@all"); await refresh(); }} />;
       case "inbox":
         return <NextInboxPage overview={overview} setup={setup} candidateMessage={candidateMessage}
-          setCandidateMessage={setCandidateMessage} refresh={refresh} openCard={id => openCard(id)}
+          setCandidateMessage={setCandidateMessage} refresh={refresh} openCard={openCard}
           openEntry={id => { setLocatedSource(id); go(routeHash({ region: "calendar" })); }}
           openSettings={() => go(routeHash({ region: "settings", tab: "messages" }))} headerSlot={inboxHeaderSlot} />;
       case "dispatch":

@@ -11,11 +11,20 @@ def task_c(t):
     t.steps.append(("观察", f"提问在时间线可见={q_visible}"))
     status = t.pg.get_by_role("region", name=re.compile("运行时间线")).first.inner_text()[:200]
     t.steps.append(("观察", "时间线头部=" + status.replace("\n", " ")))
+    def chip_on_card(when):  # 不计入点击数：只是观察卡片页有没有「助手提问待回答」
+        back = t.pg.get_by_role("button", name="回行动卡派单")
+        if back.count():
+            back.first.click(); t.pg.wait_for_timeout(2500)
+        n = t.pg.get_by_role("button", name="助手提问待回答").count()
+        t.steps.append(("观察", f"{when}：卡片页「助手提问待回答」提示条={n}"))
+        t.pg.go_back(); t.pg.wait_for_timeout(1500)
+    chip_on_card("回答前")
     t.fill("textbox", "追加一句话", "用 main 分支")
     t.press("Enter")
     t.wait_for(lambda: t.pg.get_by_text("用 main 分支").count() > 0, "回答出现在时间线")
     t.pg.wait_for_timeout(4000)
     t.shot("after-answer")
+    chip_on_card("回答后")
     open(str(OUT) + "/C-after-answer.txt", "w", encoding="utf-8").write(t.pg.url + "\n" + t.pg.locator("main").aria_snapshot())
     # 关掉标签页后重新找回这次运行
     url = t.pg.url
