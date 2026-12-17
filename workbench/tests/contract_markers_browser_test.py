@@ -153,7 +153,7 @@ def check(browser, url: str, work_dir: Path) -> None:
     expect(cal_dialog).to_be_visible()
     cal_dialog.get_by_role("textbox", name="名称").fill("契约测试待办")
     _choose_select(page, cal_dialog.get_by_role("combobox", name="类型"), "待办")
-    cal_dialog.get_by_role("button", name="保存").click()
+    cal_dialog.get_by_role("button", name="保存", exact=True).click()
     expect(cal_dialog).to_have_count(0)
 
     todo_btn = page.get_by_role("button", name="契约测试待办").first
@@ -164,7 +164,7 @@ def check(browser, url: str, work_dir: Path) -> None:
     expect(edit_dialog).to_be_visible()
     edit_dialog.get_by_role("textbox", name="名称").fill("契约测试待办-已完成")
     edit_dialog.get_by_role("button", name="已完成").click()
-    edit_dialog.get_by_role("button", name="保存").click()
+    edit_dialog.get_by_role("button", name="保存", exact=True).click()
     expect(edit_dialog).to_have_count(0)
 
     updated_btn = page.get_by_role("button", name="契约测试待办-已完成").first

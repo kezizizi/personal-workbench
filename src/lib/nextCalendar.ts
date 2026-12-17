@@ -83,6 +83,33 @@ export function addMinutesLocal(value: string, minutes: number): string {
   return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}T${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}`;
 }
 
+const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const minutesOf = (value: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])) / 60_000 : NaN;
+};
+
+/**
+ * 开始时间（或日期）改动时，结束时间平移同样的量，保持原时长。
+ * 任何一端缺时间、没有结束时间、或原结束本来就早于原开始时，原样返回结束时间。
+ */
+export function shiftEndWithStart(oldStart: string, newStart: string, end: string): string {
+  if (!STAMP.test(oldStart) || !STAMP.test(newStart) || !STAMP.test(end)) return end;
+  const duration = minutesOf(end) - minutesOf(oldStart);
+  if (!(duration >= 0)) return end;
+  return addMinutesLocal(newStart, duration) || end;
+}
+
+/** 结束早于开始（定时按分钟、全天按日期）；没填结束时间不算。 */
+export function endsBeforeStart({ allDay, startDate, startTime, endDate, endTime }: {
+  allDay: boolean; startDate: string; startTime: string; endDate: string; endTime: string;
+}): boolean {
+  if (!startDate) return false;
+  if (allDay) return !!endDate && endDate < startDate;
+  if (!endTime || !startTime) return false;
+  return `${endDate || startDate}T${endTime}` < `${startDate}T${startTime}`;
+}
+
 /** 周一为 0。 */
 export function weekdayIndex(day: string): number {
   return (new Date(day + "T00:00:00Z").getUTCDay() + 6) % 7;
