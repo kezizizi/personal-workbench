@@ -565,3 +565,8 @@
   flex: 1 1 14rem;
   min-width: 0;
 }
+
+.next-dp-notes {
+  display: grid;
+  gap: 8px;
+}

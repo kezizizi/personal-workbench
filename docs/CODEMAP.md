@@ -38,11 +38,11 @@
 
 ### DISPATCH 派单
 
-- 组件：`src/components/NextDispatchDesk.tsx`（派单台）、`src/components/NextDispatchPanel.tsx`、`src/components/NextDispatchHistory.tsx`、`src/components/NextDispatchSkillField.tsx`、`src/components/NextRunTimeline.tsx`
+- 组件：`src/components/NextDispatchDesk.tsx`（派单台）、`src/components/NextDispatchPanel.tsx`、`src/components/NextDispatchHistory.tsx`、`src/components/NextDispatchSkillField.tsx`、`src/components/NextDispatchWorkdir.tsx`（就地填执行目录）、`src/components/NextDispatchPromptNotes.tsx`（手改提示词的说明与撤回）、`src/components/NextVerificationList.tsx`（待核验的确认/退回，命令面板与时间线共用）、`src/components/NextRunTimeline.tsx`
 - 样式：`src/styles/next-dispatch.css`、`src/styles/next-dispatch-panel.css`
-- 相关 lib/hook：`src/hooks/useRuns.ts`、`src/hooks/useAssistantStatus.ts`、`src/lib/dispatchDeskHelpers.ts`、`src/lib/assistantQuota.ts`、`src/lib/dispatchDrafts.ts`、`src/lib/runNotice.ts`
+- 相关 lib/hook：`src/hooks/useRuns.ts`、`src/hooks/useWorkdirLineSync.ts`、`src/lib/dispatchPromptSync.ts`、`src/lib/runReplyDrafts.ts`、`src/hooks/useAssistantStatus.ts`、`src/lib/dispatchDeskHelpers.ts`、`src/lib/assistantQuota.ts`、`src/lib/dispatchDrafts.ts`、`src/lib/runNotice.ts`
 - 后端：`workbench/dispatch_routes.py`、`workbench/card_dispatch_routes.py`、`workbench/run_routes.py`、`workbench/builtin_runner.py`、`workbench/run_commands.py`、`workbench/orca_dispatch.py`、`workbench/dispatch_brief.py`、`workbench/dispatch_prompt.py`、`workbench/dispatch_history.py`、`workbench/dispatch_preferences.py`、`workbench/dispatch_copilot.py`
-- 测试：`src/lib/dispatchDeskHelpers.test.mjs`、`workbench/tests/next_dispatch_desk_browser_test.py`、`workbench/tests/next_dispatch_panel_browser_test.py`、`workbench/tests/dispatch_wiring_browser_test.py`、`workbench/tests/builtin_runner_test.py`、`workbench/tests/orca_dispatch_test.py`、`workbench/tests/dispatch_preferences_test.py`
+- 测试：`src/lib/dispatchDeskHelpers.test.mjs`、`src/lib/dispatchPromptSync.test.mjs`、`src/lib/runReplyDrafts.test.mjs`、`workbench/tests/run_timeline_browser_test.py`、`workbench/tests/next_dispatch_desk_browser_test.py`、`workbench/tests/next_dispatch_panel_browser_test.py`、`workbench/tests/dispatch_wiring_browser_test.py`、`workbench/tests/builtin_runner_test.py`、`workbench/tests/orca_dispatch_test.py`、`workbench/tests/dispatch_preferences_test.py`
 - 决定文档：`docs/ux/pages/dispatch.md`、`docs/api-dispatch-v2.md`
 
 ### CAL 日历

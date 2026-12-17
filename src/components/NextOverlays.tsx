@@ -279,10 +279,10 @@ function NextRunBoard({ cardId, refresh, viewResult }: { cardId: string; refresh
       <textarea rows={2} aria-label="回答助手的提问" className="next-field-textarea" value={answer} onChange={event => setAnswer(event.target.value)} placeholder="回答会直接送到助手" />
       <NextButton variant="primary" size="sm" className="nov-self-end" disabled={action.busy || !answer.trim()} onClick={() => void reply()}>送达助手</NextButton>
     </div>}
-    {(finished && !question || pending.length > 0 || queue.settled.length > 0) && <div className="nov-stack" role="group" aria-label="派单结果">
+    {(finished && !question || pending.length > 0) && <div className="nov-stack" role="group" aria-label="派单结果">
       {finished && !question && run?.error && <NextNotice tone="danger">{run.error}</NextNotice>}
       {finished && !question && <p className="nov-turn-text">{conclusion || "助手没有给出结论。"}</p>}
-      {pending.length > 0 || queue.settled.length > 0 ? <NextVerificationRows queue={queue} /> : <p className="nov-hint">这次派单没有待核验的进展。</p>}
+      {pending.length > 0 ? <NextVerificationRows queue={queue} hideSettled /> : <p className="nov-hint">这次派单没有待核验的进展。</p>}
     </div>}
   </section>;
 }

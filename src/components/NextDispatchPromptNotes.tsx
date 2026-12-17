@@ -11,8 +11,10 @@ export function NextDispatchPromptNotes({ hasPrompt, conditionsChanged, handEdit
   undoPrompt?: string;
   onUndo: () => void;
 }) {
+  const showWarning = hasPrompt && (conditionsChanged || handEdited);
+  if (!showWarning && !undoPrompt) return null;
   return (
-    <>
+    <div data-feature="DISPATCH-06.03" className="next-dp-notes">
       {hasPrompt && conditionsChanged && (
         <div className="next-dp-notice-info">
           派单条件已变更，点击「生成指令」更新提示词。{handEdited && "重新生成会覆盖你对提示词的修改。"}
@@ -27,6 +29,6 @@ export function NextDispatchPromptNotes({ hasPrompt, conditionsChanged, handEdit
           <NextButton variant="ghost" size="sm" onClick={onUndo}>撤回，恢复我改的版本</NextButton>
         </div>
       )}
-    </>
+    </div>
   );
 }

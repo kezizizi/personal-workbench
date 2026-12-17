@@ -757,7 +757,7 @@ export function NextRunTimeline({
         }}
       >
         {(run.awaiting_answer || waitingForYou) && (
-          <p className="next-dispatch-awaiting">
+          <p data-feature="DISPATCH-06.05" className="next-dispatch-awaiting">
             助手在等你回答，回答后它会继续。
           </p>
         )}
@@ -844,7 +844,7 @@ export function NextRunTimeline({
           }
         />
         {sendError && (
-          <div role="alert" className="next-dispatch-send-error">
+          <div data-feature="DISPATCH-06.04" role="alert" className="next-dispatch-send-error">
             <span>{sendError}</span>
             <NextButton type="button" size="sm" variant="secondary" disabled={sendDisabled} onClick={() => void send()}>
               重试

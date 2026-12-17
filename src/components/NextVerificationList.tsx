@@ -55,8 +55,9 @@ export function useVerificationQueue({ match, refreshKey, refresh, onSettled }: 
 export type VerificationQueue = ReturnType<typeof useVerificationQueue>;
 
 /** 待核验列表：每条带退回原因、「退回」「确认」；确认后原地换成「已应用到行动卡」，给了 `onView` 就附「查看」。 */
-export function NextVerificationRows({ queue, onView }: { queue: VerificationQueue; onView?: () => void }) {
-  const { pending, settled } = queue;
+export function NextVerificationRows({ queue, onView, hideSettled }: { queue: VerificationQueue; onView?: () => void; hideSettled?: boolean }) {
+  const { pending } = queue;
+  const settled = hideSettled ? [] : queue.settled;
   if (!pending.length && !settled.length) return null;
   return <div className="nov-stack">
     {queue.error && <NextNotice tone="danger">{queue.error}</NextNotice>}
@@ -74,7 +75,7 @@ export function NextVerificationRows({ queue, onView }: { queue: VerificationQue
       <p className="nov-turn-text">{item.title}</p>
       {command === "confirm"
         ? <div className="nov-row nov-ok"><BadgeCheck className="size-4" aria-hidden="true" /><span>已应用到行动卡</span>
-          {onView && <>· <NextButton size="sm" variant="ghost" onClick={onView}>查看</NextButton></>}</div>
+          {onView && <>· <NextButton size="sm" variant="ghost" disabled={queue.busy} onClick={onView}>查看</NextButton></>}</div>
         : <p className="nov-hint">已退回，原因已记下。</p>}
     </div>)}
   </div>;

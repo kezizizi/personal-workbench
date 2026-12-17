@@ -89,10 +89,52 @@ def check(browser, url, work, shots):
     run = start("Codex", "[[question]]")
     panel = open_run(run)
     expect(panel.get_by_role("list", name="事件时间线")).to_contain_text("助手向你提问")
-    expect(panel.get_by_text("已完成", exact=True)).to_be_visible()
+    # 结束时还有没回答的提问：头部和左侧列表都写「等你回答」，不写「已完成」；光标直接在回答框里。
+    expect(panel.get_by_text("等你回答", exact=True)).to_be_visible()
+    expect(panel.get_by_text("已完成", exact=True)).to_have_count(0)
+    expect(page.get_by_label("工作区列表").get_by_role("button", name=re.compile("Codex 本机运行")).filter(has_text="等你回答")).to_have_count(1)
+    composer = panel.get_by_role("textbox", name="追加一句话")
+    expect(composer).to_have_attribute("placeholder", "回答助手的提问")
+    expect(composer).to_be_focused()
     notes = page.evaluate("window.__notes")
     titles = [title for title, _ in notes]
     assert "Codex 向你提问" in titles and "Codex 派单已完成" in titles, notes
+
+    # 4b. 回答草稿按运行保存：刷新后还在。
+    composer.fill("写到一半的回答")
+    page.reload()
+    panel = page.get_by_role("region", name="Codex 运行时间线")
+    composer = panel.get_by_role("textbox", name="追加一句话")
+    expect(composer).to_have_value("写到一半的回答")
+
+    # 4c. 断网发送：中文错误显示在输入框旁边（不在时间线顶部），输入保留，联网后点「重试」发出并清掉草稿。
+    page.context.set_offline(True)
+    panel.get_by_role("button", name="发送", exact=True).click()
+    alert = panel.get_by_role("form").get_by_role("alert") if panel.get_by_role("form").count() else panel.get_by_role("alert")
+    expect(alert).to_contain_text("没连上工作台")
+    expect(alert.get_by_role("button", name="重试")).to_be_visible()
+    expect(composer).to_have_value("写到一半的回答")
+    assert panel.locator("form [role=alert]").count() == 1, "错误应在回答框所在的表单里"
+    page.context.set_offline(False)
+    alert.get_by_role("button", name="重试").click()
+    expect(panel.locator("form [role=alert]")).to_have_count(0)
+    expect(composer).to_have_value("")
+    page.reload()
+    expect(page.get_by_role("region", name="Codex 运行时间线").get_by_role("textbox", name="追加一句话")).to_have_value("")
+
+    # 4d. 这次运行登记了待核验回写：时间线末尾就地确认，确认后原地写「已应用到行动卡」，「查看」带高亮进卡片。
+    api("api/projects/upsert", {"action": "update", "actor": "agent", "id": card["id"], "agent": "Codex",
+                                "dispatch_id": run["id"], "session_id": "sess-timeline", "add_progress": "时间线核验回写"})
+    page.reload()
+    panel = page.get_by_role("region", name="Codex 运行时间线")
+    verify = panel.get_by_role("list", name="事件时间线")
+    expect(verify).to_contain_text("待核验进展（1）")
+    verify.get_by_role("button", name="确认", exact=True).click()
+    expect(verify).to_contain_text("已应用到行动卡")
+    verify.get_by_role("button", name="查看", exact=True).click()
+    expect(page).to_have_url(re.compile(r"#/card/"))
+    expect(page.get_by_text("时间线核验回写").locator("visible=true").first).to_be_visible()
+    page.goto(f"{url}#/dispatch/{card['id']}/{run['id']}")
 
     # 5. 窄屏不出现横向滚动。
     page.set_viewport_size({"width": 390, "height": 844})
@@ -127,6 +169,8 @@ def check(browser, url, work, shots):
     child.get_by_role("button", name="回到主导助手的时间线").click()
     expect(page.get_by_text("主导 · Claude、Codex")).to_be_visible()
 
+    # 4c 故意断网：浏览器为每个失败请求各记一条 ERR_INTERNET_DISCONNECTED，不算页面错误。
+    errors = [item for item in errors if "ERR_INTERNET_DISCONNECTED" not in item]
     assert not errors, errors
     assert not http_errors, http_errors
     page.close()
