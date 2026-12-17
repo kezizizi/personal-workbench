@@ -31,7 +31,7 @@
 
 - 组件：`src/components/NextCardPage.tsx`、`src/components/NextActionGraph.tsx`；派单面板 `src/components/NextDispatchPanel.tsx`；运行时间线 `src/components/NextRunTimeline.tsx`；待处理提示条 `src/components/NextCardAttention.tsx`
 - 样式：`src/styles/next-card.css`、`src/styles/next-dispatch-panel.css`
-- 相关 lib/hook：`src/hooks/useCardGraph.ts`、`src/hooks/useProgressHighlight.ts`、`src/lib/cardAttention.ts`、`src/lib/cardActivity.ts`、`src/lib/calendarCardLinks.ts`、`src/lib/actionGraphLayout.ts`、`src/lib/dispatchDrafts.ts`、`src/lib/leaveGuard.ts`
+- 相关 lib/hook：`src/hooks/useCardGraph.ts`、`src/hooks/useProgressHighlight.ts`、`src/lib/cardAttention.ts`、`src/lib/cardActivity.ts`、`src/components/NextCardActivityList.tsx`、`src/lib/calendarCardLinks.ts`、`src/lib/actionGraphLayout.ts`、`src/lib/dispatchDrafts.ts`、`src/lib/leaveGuard.ts`
 - 后端：`workbench/action_graph.py`、`workbench/action_cards.py`、`workbench/card_verification.py`、`workbench/attachments.py`、`workbench/attachment_routes.py`、`workbench/store_routes.py`（`/api/store/activity`）
 - 测试：`src/lib/cardActivity.test.mjs`、`src/lib/cardAttention.test.mjs`、`src/lib/dispatchDrafts.test.mjs`、`workbench/tests/next_card_browser_test.py`、`workbench/tests/verification_test.py`、`workbench/tests/verification_browser_test.py`、`workbench/tests/card_attention_browser_test.py`、`workbench/tests/verbatim_source_test.py`
 - 决定文档：`docs/ux/pages/card.md`

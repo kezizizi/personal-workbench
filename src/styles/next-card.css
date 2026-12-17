@@ -740,31 +740,6 @@ button.next-list-row:hover {
   gap: 8px;
 }
 
-.next-card-attention-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  padding: 2px 12px;
-  border: 0;
-  border-radius: var(--next-radius-pill);
-  background-color: var(--next-lilac-soft);
-  color: var(--next-lilac-text);
-  font: inherit;
-  font-size: var(--next-text-xs);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.next-card-attention-chip:hover {
-  filter: brightness(0.96);
-}
-
-.next-card-attention-chip:focus-visible {
-  outline: 2px solid var(--next-border-focus);
-  outline-offset: 2px;
-}
-
 /* 带着「看结果」的意图进卡片：新加的那条进展短暂高亮 */
 .next-card-new-progress {
   background-color: var(--next-status-pending-bg);

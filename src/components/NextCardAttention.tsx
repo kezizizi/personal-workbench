@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { CircleHelp, ShieldCheck } from "lucide-react";
+import { NextButton } from "./next-ui";
 import { api } from "@/lib/api";
 import { cardAttention } from "@/lib/cardAttention";
 import { useRuns } from "@/hooks/useRuns";
@@ -35,14 +36,14 @@ export function NextCardAttention({ cardId, revision, openPalette }: { cardId: s
   return (
     <div className="next-card-attention" data-feature="CARD-08.01" role="group" aria-label="待你处理">
       {question && (
-        <button type="button" className="next-card-attention-chip" onClick={openPalette}>
+        <NextButton size="sm" onClick={openPalette}>
           <CircleHelp className="size-3.5" aria-hidden="true" />助手提问待回答
-        </button>
+        </NextButton>
       )}
       {pending > 0 && (
-        <button type="button" className="next-card-attention-chip" onClick={openPalette}>
+        <NextButton size="sm" onClick={openPalette}>
           <ShieldCheck className="size-3.5" aria-hidden="true" />{pending} 条回写待核验
-        </button>
+        </NextButton>
       )}
     </div>
   );

@@ -250,18 +250,19 @@ function NextRunBoard({ cardId, refresh, viewResult }: { cardId: string; refresh
 
   useEffect(() => { setSelected(run?.id ?? ""); }, [run?.id]);
   useEffect(() => {
-    if (!run) { setPending([]); return; }
     let cancelled = false;
     // 卡片页提示条数的是本卡全部待核验，这里列同一批，数目对得上；运行没结束时也要能确认。
     api.inbox("pending", "verification").then(({ items }) => {
-      if (!cancelled) setPending((items as VerificationItem[]).filter(item => item.card?.id === cardId || item.verification.dispatch_id === run.id));
+      if (!cancelled) setPending((items as VerificationItem[]).filter(item => item.card?.id === cardId || (!!run && item.verification.dispatch_id === run.id)));
     }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [run?.id, run?.updated_at, cardId]);
 
-  if (!run) return null;
+  // 没有内置运行（Orca、MCP 等回写）时，待核验仍要能在这里确认。
+  if (!run && !pending.length) return null;
 
   const reply = () => action.run(async () => {
+    if (!run) return;
     await api.messageRun(run.id, answer.trim());
     setAnswer("");
     await reload();
@@ -280,8 +281,8 @@ function NextRunBoard({ cardId, refresh, viewResult }: { cardId: string; refresh
 
   return <section aria-label="派单进展" data-feature="SHELL-04.07" className="nov-card">
     <div className="nov-row">
-      <h3 className="nov-card-title">最近一次派单 · {run.agent}</h3>
-      <InboxTag tone={run.state === "running" ? "success" : run.state === "failed" ? "danger" : "muted"}>{stateLabel[run.state] || run.state}</InboxTag>
+      <h3 className="nov-card-title">{run ? `最近一次派单 · ${run.agent}` : "助手回写"}</h3>
+      {run && <InboxTag tone={run.state === "running" ? "success" : run.state === "failed" ? "danger" : "muted"}>{stateLabel[run.state] || run.state}</InboxTag>}
     </div>
     {action.error && <NextNotice tone="danger">{action.error}</NextNotice>}
     {question && <div className="nov-stack">
@@ -290,7 +291,7 @@ function NextRunBoard({ cardId, refresh, viewResult }: { cardId: string; refresh
       <NextButton variant="primary" size="sm" className="nov-self-end" disabled={action.busy || !answer.trim()} onClick={() => void reply()}>送达助手</NextButton>
     </div>}
     {(finished && !question || pending.length > 0) && <div className="nov-stack" role="group" aria-label="派单结果">
-      {finished && !question && run.error && <NextNotice tone="danger">{run.error}</NextNotice>}
+      {finished && !question && run?.error && <NextNotice tone="danger">{run.error}</NextNotice>}
       {finished && !question && <p className="nov-turn-text">{conclusion || "助手没有给出结论。"}</p>}
       {pending.length > 0 ? <div className="nov-stack">
         <span className="nov-hint">待核验进展（{pending.length}）：助手回写的内容确认后才会写进卡片</span>

@@ -50,6 +50,11 @@ def check(browser, url):
     chip = page.get_by_role("group", name="待你处理")
     expect(chip.get_by_role("button", name="1 条回写待核验")).to_be_visible(timeout=15000)
     expect(chip.get_by_role("button", name="助手提问待回答")).to_have_count(0)
+    # 没有内置运行（Orca、MCP 回写）时，点提示条也要能在「派单进展」里看到并确认
+    chip.get_by_role("button", name="1 条回写待核验").click()
+    expect(page.get_by_role("dialog").get_by_role("region", name="派单进展").get_by_role("button", name="确认", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
 
     # 3. 最近一次运行有没回答的提问（运行已「完成」但 open_question 还在）→ 第二个提示
     run = {"id": "run-ux", "agent": "Codex", "card_id": cid, "step_ids": [], "workspace_dir": "", "plan_mode": False,
