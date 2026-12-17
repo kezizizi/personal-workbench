@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   OVERDUE_LOOKBACK_DAYS, addMinutesLocal, categoryColors, entryColor, hiddenCount, isHiddenEntry, joinDateTime,
-  overdueItems, pickOccurrence, splitDateTime, weekdayIndex,
+  overdueItems, pickOccurrence, splitDateTime, weekdayIndex, shiftEndWithStart, endsBeforeStart,
 } from "./nextCalendar.ts";
 
 const todo = (extra) => ({ id: "t", revision: 1, kind: "todo", title: "待办", category: "", start_at: "", end_at: "", due_at: "2031-05-05",
@@ -64,4 +64,31 @@ test("date-time helpers", () => {
   assert.equal(addMinutesLocal("2031-05-08T23:30", 60), "2031-05-09T00:30");
   assert.equal(addMinutesLocal("bad", 60), "");
   assert.equal(weekdayIndex("2031-05-08"), 3); // Thursday, Monday = 0
+});
+
+test("moving the start moves the end by the same amount, keeping the duration", () => {
+  assert.equal(shiftEndWithStart("2031-05-05T10:00", "2031-05-05T11:00", "2031-05-05T11:00"), "2031-05-05T12:00");
+  assert.equal(shiftEndWithStart("2031-05-05T10:00", "2031-05-05T09:15", "2031-05-05T10:45"), "2031-05-05T10:00");
+  // date change: same duration, end follows to the new day
+  assert.equal(shiftEndWithStart("2031-05-05T10:00", "2031-05-07T10:00", "2031-05-05T11:30"), "2031-05-07T11:30");
+  // crossing midnight
+  assert.equal(shiftEndWithStart("2031-05-05T22:00", "2031-05-05T23:30", "2031-05-05T23:00"), "2031-05-06T00:30");
+});
+
+test("no shift when there is no end, no old start, or the old end was already before the start", () => {
+  assert.equal(shiftEndWithStart("2031-05-05T10:00", "2031-05-05T11:00", ""), "");
+  assert.equal(shiftEndWithStart("", "2031-05-05T11:00", "2031-05-05T12:00"), "2031-05-05T12:00");
+  assert.equal(shiftEndWithStart("2031-05-05T10:00", "2031-05-05", "2031-05-05T12:00"), "2031-05-05T12:00");
+  assert.equal(shiftEndWithStart("2031-05-05T10:00", "2031-05-05T11:00", "2031-05-05T09:00"), "2031-05-05T09:00");
+});
+
+test("endsBeforeStart flags timed and all-day ranges, ignores empty ends", () => {
+  const base = { allDay: false, startDate: "2031-05-05", startTime: "10:00", endDate: "", endTime: "" };
+  assert.equal(endsBeforeStart(base), false);
+  assert.equal(endsBeforeStart({ ...base, endTime: "09:00" }), true);
+  assert.equal(endsBeforeStart({ ...base, endTime: "10:00" }), false);
+  assert.equal(endsBeforeStart({ ...base, endDate: "2031-05-04", endTime: "12:00" }), true);
+  assert.equal(endsBeforeStart({ ...base, endDate: "2031-05-06", endTime: "08:00" }), false);
+  assert.equal(endsBeforeStart({ ...base, allDay: true, startTime: "", endDate: "2031-05-04" }), true);
+  assert.equal(endsBeforeStart({ ...base, allDay: true, startTime: "", endDate: "" }), false);
 });

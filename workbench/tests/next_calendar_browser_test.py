@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 AXE_PATH = ROOT / "node_modules" / "axe-core" / "axe.min.js"
 ALL_CAL = [
     "CAL-01.01", "CAL-01.02", "CAL-02.01", "CAL-02.02", "CAL-02.03", "CAL-03.01", "CAL-03.02", "CAL-03.03",
-    "CAL-04.01", "CAL-05.01", "CAL-06.01", "CAL-06.02", "CAL-06.03", "CAL-06.04", "CAL-06.05",
+    "CAL-04.01", "CAL-05.01", "CAL-06.01", "CAL-06.02", "CAL-06.03", "CAL-06.04", "CAL-06.05", "CAL-06.06", "CAL-06.07",
 ]
 
 
@@ -237,10 +237,10 @@ def run_suite():
             dialog = page.get_by_role("dialog", name="新建日程")
             expect(dialog).to_be_visible()
             seen |= _markers(page)
-            expect(dialog.get_by_role("button", name="保存")).to_be_disabled()
+            expect(dialog.get_by_role("button", name="保存", exact=True)).to_be_disabled()
             expect(dialog.get_by_text("请先填写名称")).to_be_visible()
-            expect(dialog.get_by_role("button", name="设为行动卡")).to_be_disabled()
-            expect(dialog.get_by_text("先保存日程，才能设为行动卡。")).to_be_visible()
+            expect(dialog.get_by_role("button", name="保存并设为行动卡")).to_be_disabled()
+            expect(dialog.get_by_text("先填写名称，才能设为行动卡。")).to_be_visible()
             expect(dialog.get_by_label("重复结束日期（可选）")).to_have_count(0)
             expect(dialog.get_by_role("group", name="每周重复日期")).to_have_count(0)
             dialog.get_by_label("名称").fill("资料核对")
@@ -261,7 +261,7 @@ def run_suite():
             expect(dialog.get_by_label("重复结束日期（可选）")).to_have_count(0)
             expect(weekdays).to_have_count(0)
             _run_axe(page, "calendar-dialog")
-            dialog.get_by_role("button", name="保存").click()
+            dialog.get_by_role("button", name="保存", exact=True).click()
             expect(dialog).to_have_count(0)
             expect(grid.get_by_role("button", name="资料核对")).to_contain_text("10:15")
 
@@ -290,7 +290,7 @@ def run_suite():
             dialog.get_by_role("checkbox", name="全天").uncheck()
             expect(dialog.get_by_role("combobox", name="开始时间")).to_have_value("14:00")
             dialog.get_by_label("开始", exact=True).fill("2031-05-13")
-            dialog.get_by_role("button", name="保存").click()  # no "end before start" error: end date is left empty
+            dialog.get_by_role("button", name="保存", exact=True).click()  # no "end before start" error: end date is left empty
             expect(dialog).to_have_count(0)
             page.get_by_role("button", name="下一周").click()
             expect(page.get_by_role("region", name="每周日程网格").get_by_role("button", name="跨日检查")).to_contain_text("14:00")
@@ -300,12 +300,119 @@ def run_suite():
             dialog.get_by_label("名称").fill("慢请求")
             page.route("**/api/store/calendar-entries", lambda route: (page.wait_for_timeout(1200), route.continue_())
                        if route.request.method == "POST" else route.continue_())
-            dialog.get_by_role("button", name="保存").click()
+            dialog.get_by_role("button", name="保存", exact=True).click()
             expect(dialog.get_by_role("button", name="关闭", exact=True)).to_be_disabled()
             page.keyboard.press("Escape")
             expect(dialog).to_be_visible()
             expect(dialog).to_have_count(0)  # closes once the request finishes
             page.unroute("**/api/store/calendar-entries")
+
+            # 6c. #173: end follows the start, inline end-before-start block, draft kept across close, save + make card in one go
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            dialog.get_by_label("名称").fill("联动检查")
+            dialog.get_by_label("地点").fill("三号会议室")
+            start_time, end_time = dialog.get_by_role("combobox", name="开始时间"), dialog.get_by_role("combobox", name="结束时间")
+            start_time.fill("10:00"); start_time.blur()
+            dialog.get_by_role("button", name="+1 小时").click()
+            expect(end_time).to_have_value("11:00")
+            start_time.fill("11:00"); start_time.blur()
+            expect(end_time).to_have_value("12:00")  # duration kept
+            dialog.get_by_label("开始", exact=True).fill("2031-05-10")
+            expect(end_time).to_have_value("12:00")
+            expect(dialog.get_by_label("结束（可选，默认同一天）")).to_have_value("")  # still the same day as the start
+            end_time.fill("10:30"); end_time.blur()  # user edits the end: new duration is from the new end
+            expect(dialog.get_by_text("结束时间不能早于开始时间")).to_have_count(3)  # next to the end field, next to Save, and under the make-card button
+            expect(dialog.get_by_role("button", name="保存", exact=True)).to_be_disabled()
+            expect(dialog.get_by_role("button", name="保存并设为行动卡")).to_be_disabled()
+            end_time.fill("12:30"); end_time.blur()
+            expect(dialog.get_by_text("结束时间不能早于开始时间")).to_have_count(0)
+            expect(dialog.get_by_role("button", name="保存", exact=True)).to_be_enabled()
+            start_time.fill("10:00"); start_time.blur()
+            expect(end_time).to_have_value("11:30")  # 12:30 - 11:00 = 1.5 h kept
+            page.keyboard.press("Escape")
+            expect(dialog).to_have_count(0)
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            expect(dialog.get_by_label("名称")).to_have_value("联动检查")
+            expect(dialog.get_by_label("地点")).to_have_value("三号会议室")
+            expect(dialog.get_by_role("combobox", name="结束时间")).to_have_value("11:30")
+            dialog.get_by_role("button", name="清空").click()
+            expect(dialog.get_by_label("名称")).to_have_value("")
+            dialog.get_by_label("名称").fill("丢掉这个")
+            dialog.get_by_role("button", name="关闭", exact=True).click()
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            expect(dialog.get_by_label("名称")).to_have_value("丢掉这个")
+            dialog.get_by_role("button", name="清空").click()
+            dialog.get_by_role("button", name="关闭", exact=True).click()
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            expect(dialog.get_by_label("名称")).to_have_value("")  # cleared on purpose: nothing comes back
+            dialog.get_by_label("名称").fill("一步建卡")
+            card_posts = []
+            page.on("request", lambda r: card_posts.append(r.post_data or "") if r.method == "POST" and r.url.endswith("/api/store/calendar-entries") else None)
+            dialog.get_by_role("button", name="保存并设为行动卡").click()
+            expect(dialog.get_by_text("已创建并关联行动卡")).to_be_visible()
+            expect(dialog).to_be_visible()  # stays open, same as editing an existing entry
+            assert [("\"create\"" in body, "\"create_card\"" in body) for body in card_posts] == [(True, False), (False, True)], card_posts
+            expect(dialog.get_by_role("button", name="查看行动卡")).to_be_visible()
+            expect(dialog.get_by_role("button", name="保存并设为行动卡")).to_have_count(0)
+            seen |= _markers(page)
+            dialog.get_by_role("button", name="保存", exact=True).click()  # later Save updates the entry that was just created
+            expect(dialog).to_have_count(0)
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            expect(dialog.get_by_label("名称")).to_have_value("")  # saved: draft gone
+            # step 2 failing: the entry is already saved, and the message says so
+            dialog.get_by_label("名称").fill("建卡失败")
+            def fail_card(route):
+                body = route.request.post_data or ""
+                route.fulfill(status=500, content_type="application/json", body='{"error":"模拟失败"}') if '"create_card"' in body else route.continue_()
+            page.route("**/api/store/calendar-entries", fail_card)
+            dialog.get_by_role("button", name="保存并设为行动卡").click()
+            expect(dialog.get_by_role("alert")).to_contain_text("日程已保存")
+            page.unroute("**/api/store/calendar-entries")
+            errors[:] = [e for e in errors if "500" not in e]  # the injected failure is expected
+            http_errors[:] = [e for e in http_errors if not e.startswith("500 ")]
+            dialog.get_by_role("button", name="设为行动卡", exact=True).click()  # retry works on the saved entry
+            expect(dialog.get_by_text("已创建并关联行动卡")).to_be_visible()
+            dialog.get_by_role("button", name="关闭", exact=True).click()
+
+            # 6d. all-day round trip: a "last day" left before the start while all-day must not raise a false error after switching back
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            dialog.get_by_label("名称").fill("全天往返")
+            dialog.get_by_label("开始", exact=True).fill("2031-05-13")
+            dialog.get_by_label("结束（可选，默认同一天）").fill("2031-05-14")
+            dialog.get_by_role("checkbox", name="全天").check()
+            dialog.get_by_label("开始日期").fill("2031-05-20")
+            expect(dialog.get_by_text("结束时间不能早于开始时间").first).to_be_visible()  # all-day: real error
+            dialog.get_by_role("checkbox", name="全天").uncheck()
+            expect(dialog.get_by_text("结束时间不能早于开始时间")).to_have_count(0)
+            expect(dialog.get_by_role("button", name="保存", exact=True)).to_be_enabled()
+            dialog.get_by_role("button", name="清空").click()
+            dialog.get_by_role("button", name="关闭", exact=True).click()
+            # a draft with only time / category changed is kept too; an out-of-date start date moves to today
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            dialog.get_by_role("combobox", name="开始时间").fill("15:30"); dialog.get_by_role("combobox", name="开始时间").blur()
+            page.keyboard.press("Escape")
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            expect(dialog.get_by_role("combobox", name="开始时间")).to_have_value("15:30")
+            dialog.get_by_role("button", name="清空").click()
+            dialog.get_by_role("button", name="关闭", exact=True).click()
+            page.evaluate("""() => localStorage.setItem("workbench.calendar.entryDraft", JSON.stringify(
+                {kind: "event", title: "过期草稿", startDate: "2031-05-01", startTime: "10:00", endDate: "2031-05-02", endTime: "11:00", location: "旧地点"}))""")
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            expect(dialog.get_by_label("名称")).to_have_value("过期草稿")
+            expect(dialog.get_by_label("地点")).to_have_value("旧地点")
+            expect(dialog.get_by_label("开始", exact=True)).to_have_value("2031-05-08")  # today in this test
+            expect(dialog.get_by_label("结束（可选，默认同一天）")).to_have_value("2031-05-09")  # shifted by the same 7 days
+            dialog.get_by_role("button", name="清空").click()
+            dialog.get_by_role("button", name="关闭", exact=True).click()
 
             # 7. recurring to-do opened from the action card lands on the nearest open occurrence and can be completed
             page.goto(url + f"#/card/{card['id']}", wait_until="networkidle")
@@ -345,7 +452,7 @@ def run_suite():
             expect(dialog.get_by_role("combobox", name="开始时间")).to_have_value("14:00")
             expect(dialog.get_by_role("combobox", name="结束时间")).to_have_value("15:00")
             dialog.get_by_label("名称").fill("拖拽新建")
-            dialog.get_by_role("button", name="保存").click()
+            dialog.get_by_role("button", name="保存", exact=True).click()
             created = grid.get_by_role("button", name="拖拽新建")
             expect(created).to_be_visible()
             expect(created).to_have_attribute("data-draggable", "true")
@@ -383,7 +490,7 @@ def run_suite():
             expect(mobile_dialog).to_be_visible()
             box = mobile_dialog.bounding_box()
             assert box and box["y"] >= 0 and box["height"] <= 844, f"mobile dialog clipped: {box}"
-            expect(mobile_dialog.get_by_role("button", name="保存")).to_be_in_viewport()
+            expect(mobile_dialog.get_by_role("button", name="保存", exact=True)).to_be_in_viewport()
             _assert_no_overflow(page, "calendar-dialog-mobile")
 
             assert not errors, errors

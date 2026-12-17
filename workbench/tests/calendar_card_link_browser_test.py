@@ -42,7 +42,7 @@ def check(browser, url, shots):
     dialog = page.get_by_role("dialog", name="新建日程")
     dialog.get_by_label("名称").fill("导师组会")
     dialog.get_by_role("combobox", name="关联行动卡").select_option(label="论文初稿")
-    dialog.get_by_role("button", name="保存").click()
+    dialog.get_by_role("button", name="保存", exact=True).click()
 
     entry_btn = grid.get_by_role("button", name="导师组会")
     expect(entry_btn).to_be_visible()

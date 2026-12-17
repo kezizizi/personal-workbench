@@ -372,7 +372,7 @@ export function NextCalendarPage({ categories, cards, zone, revision, creating, 
       onDone={async () => { setManaging(false); await categoryDeleted(); setReload(value => value + 1); }} />}
     {(creating || editing || draft) && <NextCalendarEntryDialog key={occurrence?.occurrence_id || editing?.id || draft?.start || "new"}
       entry={editing} occurrence={occurrence} initial={draft}
-      day={days.includes(today) ? today : anchor} categories={categories} cards={cards} zone={zone} openCard={openCard} close={close}
+      day={days.includes(today) ? today : anchor} today={today} categories={categories} cards={cards} zone={zone} openCard={openCard} close={close}
       changed={() => { setReload(value => value + 1); close(); }}
       linked={() => setReload(value => value + 1)} />}
   </section>

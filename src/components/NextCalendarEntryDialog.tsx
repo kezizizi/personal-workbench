@@ -1,10 +1,11 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Check, Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api, ApiError } from "@/lib/api";
 import { shiftDate, type CalendarEntry, type CalendarWrite, type Recurrence } from "@/lib/calendarWeek";
 import { scheduleDateTime, type Category, type Project } from "@/lib/model";
-import { addMinutesLocal, joinDateTime, splitDateTime, weekdayIndex } from "@/lib/nextCalendar";
+import { addMinutesLocal, endsBeforeStart, joinDateTime, shiftEndWithStart, splitDateTime, weekdayIndex } from "@/lib/nextCalendar";
+import { clearEntryDraft, draftDiffersFromDefault, freshenDraftDates, loadEntryDraft, saveEntryDraft } from "@/lib/calendarDraft";
 import { NextButton, NextCheckbox, NextDialog, NextDisabledReason, NextSelect, NextTimePicker } from "./next-ui";
 
 const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
@@ -16,12 +17,26 @@ const END_OFFSETS = [
 
 type Frequency = Recurrence["frequency"] | "none";
 
+/** 新建弹窗里会留草稿的字段（不含关联的行动卡：卡可能已被删）。 */
+interface EntryDraft {
+  kind: "event" | "todo"; title: string; category: string; allDay: boolean; startDate: string; startTime: string;
+  endDate: string; endTime: string; due: string; dueTime: string; frequency: Frequency; weekdays: number[];
+  monthDay: string; until: string; location: string; notes: string;
+}
+const text = (value: unknown, fallback: string) => typeof value === "string" ? value : fallback;
+
+function draftFrequency(value: unknown): Frequency {
+  return value === "daily" || value === "weekly" || value === "monthly" ? value : "none";
+}
+
 /** 新版日程弹窗：功能与旧版 CalendarEntryDialog 一一对应（CAL-06.02 … CAL-06.05），控件换成共享组件。 */
-export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categories, cards, zone, openCard, close, changed, linked }: {
+export function NextCalendarEntryDialog({ entry, occurrence, initial, day, today, categories, cards, zone, openCard, close, changed, linked }: {
   entry?: CalendarEntry;
   occurrence?: CalendarEntry;
   initial?: { start: string; end: string };
   day: string;
+  /** 今天；用来判断恢复出来的草稿开始日期是否已过期。 */
+  today?: string;
   categories: Category[];
   cards?: Project[];
   zone?: string;
@@ -36,25 +51,32 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
   const allDayEnd = entry?.all_day && endLocal > startLocal ? shiftDate(endLocal, -1) : endLocal;
   const firstStart = splitDateTime(startLocal || initial?.start || day + "T09:00");
   const firstEnd = splitDateTime(entry ? allDayEnd : initial?.end || "");
-  const [kind, setKind] = useState(entry?.kind ?? "event");
-  const [title, setTitle] = useState(entry?.title ?? "");
-  const [category, setCategory] = useState(entry?.category ?? "");
+  // 只有「新建日程」按钮打开的空白弹窗留草稿；拖拽新建带着预填时间、编辑已有日程都不留。
+  const draftEnabled = !entry && !initial;
+  const [draft] = useState(() => {
+    const saved = draftEnabled ? loadEntryDraft<Partial<EntryDraft>>() : null;
+    return saved ? freshenDraftDates(saved, today ?? day, day) : null;
+  });
+  const [kind, setKind] = useState<"event" | "todo">(entry?.kind ?? (draft?.kind === "todo" ? "todo" : "event"));
+  const [title, setTitle] = useState(entry?.title ?? text(draft?.title, ""));
+  const [category, setCategory] = useState(entry?.category ?? text(draft?.category, ""));
   const [cardId, setCardId] = useState(entry?.card_id ?? "");
-  const [allDay, setAllDay] = useState(entry?.all_day ?? false);
-  const [startDate, setStartDate] = useState(firstStart.date);
-  const [startTime, setStartTime] = useState(entry?.all_day ? "" : firstStart.time);
+  const [allDay, setAllDay] = useState(entry?.all_day ?? draft?.allDay === true);
+  const [startDate, setStartDate] = useState(text(draft?.startDate, "") || firstStart.date);
+  const [startTime, setStartTime] = useState(entry?.all_day ? "" : draft ? text(draft.startTime, "") : firstStart.time);
   // 同一天时结束日期留空（沿用「默认同一天」），开始日期改了结束日期不会被甩在旧日期上
-  const [endDate, setEndDate] = useState(entry?.all_day || firstEnd.date !== firstStart.date ? firstEnd.date : "");
-  const [endTime, setEndTime] = useState(entry?.all_day ? "" : firstEnd.time);
-  const [due, setDue] = useState(entry ? dueLocal.slice(0, 10) : day);
-  const [dueTime, setDueTime] = useState(dueLocal.slice(11));
+  const [endDate, setEndDate] = useState(draft ? text(draft.endDate, "") : entry?.all_day || firstEnd.date !== firstStart.date ? firstEnd.date : "");
+  const [endTime, setEndTime] = useState(entry?.all_day ? "" : draft ? text(draft.endTime, "") : firstEnd.time);
+  const [due, setDue] = useState(entry ? dueLocal.slice(0, 10) : draft ? text(draft.due, "") : day);
+  const [dueTime, setDueTime] = useState(draft ? text(draft.dueTime, "") : dueLocal.slice(11));
   const [done, setDone] = useState(entry?.status === "done");
-  const [frequency, setFrequency] = useState<Frequency>(entry?.recurrence?.frequency ?? "none");
-  const [weekdays, setWeekdays] = useState<number[]>(entry?.recurrence?.frequency === "weekly" ? entry.recurrence.weekdays : []);
-  const [monthDay, setMonthDay] = useState(entry?.recurrence?.frequency === "monthly" ? String(entry.recurrence.month_day) : "");
-  const [until, setUntil] = useState(entry?.recurrence?.until ?? "");
-  const [location, setLocation] = useState(entry?.location ?? "");
-  const [notes, setNotes] = useState(entry?.notes ?? "");
+  const [frequency, setFrequency] = useState<Frequency>(entry?.recurrence?.frequency ?? draftFrequency(draft?.frequency));
+  const [weekdays, setWeekdays] = useState<number[]>(entry?.recurrence?.frequency === "weekly" ? entry.recurrence.weekdays
+    : Array.isArray(draft?.weekdays) ? draft.weekdays.filter(item => Number.isInteger(item) && item >= 0 && item <= 6) : []);
+  const [monthDay, setMonthDay] = useState(entry?.recurrence?.frequency === "monthly" ? String(entry.recurrence.month_day) : text(draft?.monthDay, ""));
+  const [until, setUntil] = useState(entry?.recurrence?.until ?? text(draft?.until, ""));
+  const [location, setLocation] = useState(entry?.location ?? text(draft?.location, ""));
+  const [notes, setNotes] = useState(entry?.notes ?? text(draft?.notes, ""));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -62,14 +84,57 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
   const [revision, setRevision] = useState(entry?.revision ?? 0);
   const [linkedId, setLinkedId] = useState(entry?.card_id ?? "");
   const [created, setCreated] = useState<{ id: string; name: string }>();
+  // 新建时「保存并设为行动卡」第一步成功后，弹窗继续留着，后面按已有日程处理。
+  const [savedId, setSavedId] = useState("");
+  const entryId = entry?.id ?? savedId;
+  const draftDone = useRef(false);
   const ids = { title: useId(), kind: useId(), category: useId(), startDate: useId(), endDate: useId(), due: useId(),
     frequency: useId(), monthDay: useId(), until: useId(), location: useId(), notes: useId(), card: useId(),
-    saveReason: useId(), kindReason: useId(), cardReason: useId() };
+    saveReason: useId(), kindReason: useId(), cardReason: useId(), endReason: useId() };
   const occurrenceDay = occurrence?.occurrence_date;
   const occurrenceDone = occurrenceDay && entry?.completed_occurrence_dates?.includes(occurrenceDay);
   const recurring = frequency !== "none";
   const missingTitle = !title.trim();
   const startStamp = joinDateTime(startDate, allDay ? "" : startTime);
+  const badRange = kind === "event" && endsBeforeStart({ allDay, startDate, startTime, endDate, endTime });
+  const blocked = missingTitle || badRange;
+  // 「设为行动卡」「保存并设为行动卡」被禁用的原因，写在按钮下面；两个按钮共用。
+  const cardNote = cardId || linkedId ? "" : missingTitle ? "先填写名称，才能设为行动卡。" : badRange ? "结束时间不能早于开始时间，改好后才能设为行动卡。" : "";
+  const cardButton = { size: "sm" as const, disabled: busy || blocked, "aria-describedby": cardNote ? ids.cardReason : undefined,
+    onClick: () => void makeCard() };
+
+  useEffect(() => {
+    if (!draftEnabled || draftDone.current) return;
+    const fields = { kind, title, category, allDay, startDate, startTime, endDate, endTime, due, dueTime, frequency, weekdays,
+      monthDay, until, location, notes } satisfies EntryDraft;
+    // 所有字段都还是默认值时不留草稿，也顺手清掉旧的；任一字段改过就留。
+    if (!draftDiffersFromDefault(fields, { day, startTime: "09:00" })) { clearEntryDraft(); return; }
+    saveEntryDraft(fields);
+  }, [draftEnabled, day, kind, title, category, allDay, startDate, startTime, endDate, endTime, due, dueTime, frequency, weekdays,
+    monthDay, until, location, notes]);
+
+  function discardDraft() {
+    const blank = splitDateTime(day + "T09:00");
+    clearEntryDraft();
+    setKind("event"); setTitle(""); setCategory(""); setCardId(""); setAllDay(false);
+    setStartDate(blank.date); setStartTime(blank.time); setEndDate(""); setEndTime("");
+    setDue(day); setDueTime(""); setDone(false); setFrequency("none"); setWeekdays([]); setMonthDay(""); setUntil("");
+    setLocation(""); setNotes(""); setError("");
+  }
+
+  /** 开始日期/时间改了，结束跟着平移，时长不变；全天和待办不涉及。 */
+  function changeStart(nextDate: string, nextTime: string) {
+    if (kind === "event" && !allDay && startDate && startTime && endTime) {
+      const end = `${endDate || startDate}T${endTime}`;
+      const shifted = shiftEndWithStart(`${startDate}T${startTime}`, joinDateTime(nextDate, nextTime), end);
+      if (shifted !== end) {
+        setEndDate(shifted.slice(0, 10) === nextDate ? "" : shifted.slice(0, 10));
+        setEndTime(shifted.slice(11, 16));
+      }
+    }
+    setStartDate(nextDate);
+    setStartTime(nextTime);
+  }
 
   async function write(body: CalendarWrite) {
     if (busy) return;
@@ -77,6 +142,7 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
     setError("");
     try {
       await api.writeCalendarEntry(body);
+      if (body.op === "create") { draftDone.current = true; clearEntryDraft(); }
       changed();
     } catch (reason) {
       if (reason instanceof ApiError && (reason.status === 409 || reason.status === 404)) {
@@ -135,20 +201,36 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (missingTitle) return;
+    if (blocked) return;
     const fields = buildFields(true);
-    if (fields) void write(entry ? { op: "update", id: entry.id, expected_revision: revision, fields } : { op: "create", fields });
+    if (fields) void write(entryId ? { op: "update", id: entryId, expected_revision: revision, fields } : { op: "create", fields });
   }
 
   // 以表单当前内容为准：未保存的修改和日程一起保存，再建卡并关联，后端一个事务完成。
+  // 新建时先调 create 存日程，再走同一条 create_card；两步各自成败要告诉用户。
   async function makeCard() {
-    if (busy || !entry) return;
+    if (busy || blocked) return;
     const fields = buildFields(false);
     if (!fields) return;
     setBusy(true);
     setError("");
+    let id = entryId;
+    let rev = revision;
+    let savedNow = false;
     try {
-      const { item } = await api.writeCalendarEntry({ op: "create_card", id: entry.id, expected_revision: revision, fields });
+      if (!id) {
+        const { item: saved } = await api.writeCalendarEntry({ op: "create", fields });
+        if (!saved) throw new Error("没有收到保存后的日程。");
+        id = saved.id;
+        rev = saved.revision;
+        savedNow = true;
+        draftDone.current = true;
+        clearEntryDraft();
+        setSavedId(saved.id);
+        setRevision(saved.revision);
+        linked?.();
+      }
+      const { item } = await api.writeCalendarEntry({ op: "create_card", id, expected_revision: rev, fields });
       if (item?.card_id) {
         setRevision(item.revision);
         setLinkedId(item.card_id);
@@ -156,14 +238,14 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
         setCreated({ id: item.card_id, name: item.title });
         linked?.();
       } else {
-        setError("创建行动卡失败，请稍后重试。");
+        setError(savedNow ? "日程已保存，但行动卡没有创建成功，可以再点「设为行动卡」重试。" : "创建行动卡失败，请稍后重试。");
       }
     } catch (reason) {
-      if (reason instanceof ApiError && (reason.status === 409 || reason.status === 404)) {
-        setError("日程已在别处修改或删除，请关闭后重新打开。");
-      } else {
-        setError(reason instanceof Error ? reason.message : String(reason));
-      }
+      const conflict = reason instanceof ApiError && (reason.status === 409 || reason.status === 404);
+      const detail = conflict ? "日程已在别处修改或删除，请关闭后重新打开。" : reason instanceof Error ? reason.message : String(reason);
+      if (savedNow) setError(`日程已保存，但行动卡没有创建成功：${detail}${/[。.]$/.test(detail) ? "" : "。"}可以再点「设为行动卡」重试。`);
+      else if (!id) setError(`日程没有保存，行动卡也没有创建：${detail}`);
+      else setError(detail);
     } finally {
       setBusy(false);
     }
@@ -174,7 +256,10 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
     if (value) return;
     setStartTime(current => current || "09:00");
     const begin = startTime || "09:00";
-    setEndTime(current => current || (endDate ? addMinutesLocal(`${startDate || day}T${begin}`, 60).slice(11, 16) : ""));
+    // 全天时改过开始日期会让「最后一天」落在开始之前；切回定时就别带着这个残留去误报。
+    const keptEnd = endDate && startDate && endDate < startDate ? "" : endDate;
+    if (keptEnd !== endDate) setEndDate(keptEnd);
+    setEndTime(current => current || (keptEnd ? addMinutesLocal(`${startDate || day}T${begin}`, 60).slice(11, 16) : ""));
   }
 
   function changeFrequency(value: Frequency) {
@@ -251,11 +336,12 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
         </div>
         {kind === "event" ? <>
           <NextCheckbox label="全天" checked={allDay} onCheckedChange={toggleAllDay} disabled={busy} />
-          {dateTimeRow({ dateId: ids.startDate, dateLabel: allDay ? "开始日期" : "开始", date: startDate, setDate: setStartDate, required: true,
-            ...(allDay ? {} : { time: startTime, setTime: setStartTime, timeLabel: "开始时间" }) })}
+          {dateTimeRow({ dateId: ids.startDate, dateLabel: allDay ? "开始日期" : "开始", date: startDate, setDate: value => changeStart(value, startTime), required: true,
+            ...(allDay ? {} : { time: startTime, setTime: value => changeStart(startDate, value), timeLabel: "开始时间" }) })}
           {dateTimeRow({ dateId: ids.endDate, dateLabel: allDay ? "最后一天（可选）" : "结束（可选，默认同一天）", date: endDate, setDate: setEndDate,
             ...(allDay ? {} : { time: endTime, setTime: setEndTime, timeLabel: "结束时间" }),
-            extra: allDay ? undefined : <div className="ncal-offsets" role="group" aria-label="结束时间偏移">
+            extra: <>{badRange && <NextDisabledReason id={ids.endReason} className="ncal-hint">结束时间不能早于开始时间</NextDisabledReason>}
+            {!allDay && <div className="ncal-offsets" role="group" aria-label="结束时间偏移">
               {END_OFFSETS.map(offset => <NextButton key={offset.label} size="sm" disabled={busy || !startStamp.includes("T")}
                 onClick={() => {
                   const next = addMinutesLocal(startStamp, offset.minutes);
@@ -263,7 +349,7 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
                   setEndDate(next.slice(0, 10) === startDate ? "" : next.slice(0, 10));
                   setEndTime(next.slice(11, 16));
                 }}>{offset.label}</NextButton>)}
-            </div> })}
+            </div>}</> })}
           <div className="next-field-group">
             <label className="next-field-label" htmlFor={ids.location}>地点</label>
             <input id={ids.location} className="next-field-input" value={location} onChange={event => setLocation(event.target.value)} />
@@ -284,10 +370,9 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
         <div data-feature="CAL-06.04" className="next-field-group">
           <div className="ncal-link-row">
             <label className="next-field-label" htmlFor={ids.card}>关联行动卡</label>
-            {!cardId && !linkedId && <NextButton size="sm" disabled={busy || !entry || missingTitle}
-              aria-describedby={!entry || missingTitle ? ids.cardReason : undefined} onClick={() => void makeCard()}>
-              设为行动卡
-            </NextButton>}
+            {!cardId && !linkedId && (entryId
+              ? <NextButton {...cardButton}>设为行动卡</NextButton>
+              : <NextButton {...cardButton} data-feature="CAL-06.06">保存并设为行动卡</NextButton>)}
             {cardId && (created?.id === cardId || cards?.some(item => item.id === cardId)) && openCard && (
               <NextButton size="sm" variant="ghost" onClick={() => { close(); openCard(cardId); }}>查看行动卡</NextButton>
             )}
@@ -299,9 +384,7 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
             {created && !cards?.some(item => item.id === created.id) && <option value={created.id}>{created.name}</option>}
             {cardId && created?.id !== cardId && !cards?.some(item => item.id === cardId) && <option value={cardId}>原行动卡已删除</option>}
           </NextSelect>
-          {!cardId && !linkedId && (!entry || missingTitle) && <NextDisabledReason id={ids.cardReason} className="ncal-hint">
-            {!entry ? "先保存日程，才能设为行动卡。" : "先填写名称，才能设为行动卡。"}
-          </NextDisabledReason>}
+          {cardNote && <NextDisabledReason id={ids.cardReason} className="ncal-hint">{cardNote}</NextDisabledReason>}
           {created?.id === cardId && <p className="ncal-hint" role="status">已创建并关联行动卡</p>}
           {entry?.card_deleted && !created && !cardId && <p className="ncal-hint">原关联的行动卡已删除，此日程已失去关联。</p>}
         </div>
@@ -338,14 +421,16 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
       <div className="ncal-foot">
         {entry && <NextButton data-feature="CAL-06.05" variant="danger-outline" className="ncal-foot-start" disabled={busy}
           onClick={() => { setError(""); setConfirmDelete(true); }}>删除</NextButton>}
-        {missingTitle && <NextDisabledReason id={ids.saveReason}>请先填写名称</NextDisabledReason>}
+        {draftEnabled && !savedId && <NextButton data-feature="CAL-06.07" variant="ghost" className="ncal-foot-start" disabled={busy}
+          onClick={discardDraft}>清空</NextButton>}
+        {(missingTitle || badRange) && <NextDisabledReason id={ids.saveReason}>{missingTitle ? "请先填写名称" : "结束时间不能早于开始时间"}</NextDisabledReason>}
         {kind === "todo" && !recurring && <button type="button" aria-pressed={done} disabled={busy}
           className={cn("ncal-done-btn", done && "is-done")} onClick={() => setDone(value => !value)}>
           {done ? <Check aria-hidden="true" className="size-4" strokeWidth={3} /> : <Circle aria-hidden="true" className="size-4" />}
           已完成
         </button>}
-        <NextButton data-feature="CAL-06.02" type="submit" variant="primary" disabled={busy || missingTitle}
-          aria-describedby={missingTitle ? ids.saveReason : undefined}>{busy ? "正在保存…" : "保存"}</NextButton>
+        <NextButton data-feature="CAL-06.02" type="submit" variant="primary" disabled={busy || blocked}
+          aria-describedby={blocked ? ids.saveReason : undefined}>{busy ? "正在保存…" : "保存"}</NextButton>
       </div>
     </form>
   </NextDialog>;
