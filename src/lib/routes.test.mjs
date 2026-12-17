@@ -32,3 +32,10 @@ test("formats routes back to hashes", () => {
   assert.equal(routeHash({ region: "settings", tab: "legacy" }), "#/settings/legacy");
   assert.equal(routeHash({ region: "inbox" }), "#/inbox");
 });
+
+test("the highlight intent can be stripped from an address, leaving the rest alone", async () => {
+  const { stripHighlight } = await import("./routes.ts");
+  assert.equal(stripHighlight("#/card/C1?highlight=progress"), "#/card/C1");
+  assert.equal(stripHighlight("#/card/C1?dispatch"), "#/card/C1?dispatch");
+  assert.equal(stripHighlight("#/inbox"), "#/inbox");
+});

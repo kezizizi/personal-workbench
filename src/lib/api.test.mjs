@@ -77,3 +77,14 @@ test("cancelled requests keep their AbortError", async t => {
   t.mock.method(globalThis, "fetch", async () => { throw new DOMException("aborted", "AbortError"); });
   await assert.rejects(api.overview(), error => error.name === "AbortError");
 });
+
+test("only fetch itself is mapped to the network error; other TypeErrors pass through", async t => {
+  globalThis.document = { querySelector: () => ({ content: "fixture-token" }) };
+  t.after(() => { delete globalThis.document; });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls += 1; return Response.json({}); });
+  const circular = {}; circular.self = circular;
+  await assert.rejects(api.saveProject({ action: "update", id: "x", circular }), error =>
+    error instanceof TypeError && !(error instanceof ApiError));
+  assert.equal(calls, 0);
+});

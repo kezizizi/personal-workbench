@@ -74,11 +74,19 @@ def check(browser, url):
     expect(board.get_by_text("放哪个目录？")).to_be_visible()
     board.get_by_role("button", name="确认", exact=True).click()
     expect(page.get_by_role("dialog")).to_have_count(0)
-    expect(page).to_have_url(re.compile(r"\?highlight=progress$"))
     expect(progress).to_have_attribute("open", "")
     fresh = progress.locator(".next-card-new-progress")
     expect(fresh).to_have_count(1)
     expect(fresh).to_contain_text(PROGRESS)
+    # 意图只生效一次：地址里的参数被去掉，刷新后不再展开；之后在本页追加进展也不再自动展开
+    assert "highlight" not in page.url, page.url
+    page.reload()
+    expect(page.get_by_role("textbox", name="行动卡标题")).to_have_value("路线图整理")
+    assert page.locator("details", has_text="进展记录").get_attribute("open") is None
+    page.get_by_placeholder("记录进展，回车直接追加…").fill("之后追加的一条")
+    page.get_by_role("button", name="记录", exact=True).click()
+    expect(page.locator("details", has_text="进展记录")).to_contain_text("（2 条）")
+    assert page.locator("details", has_text="进展记录").get_attribute("open") is None
     expect(chip.get_by_role("button", name=re.compile("回写待核验"))).to_have_count(0, timeout=15000)
 
     # 5. 收件箱候选点「查看结果」→ 进卡片并展开进展记录；之后正常打开仍然折叠
@@ -89,7 +97,7 @@ def check(browser, url):
     page.goto(f"{url}#/inbox")
     page.get_by_role("region", name="待我处理").get_by_role("tab", name="已处理").click()
     page.get_by_role("button", name="查看结果").first.click()
-    expect(page).to_have_url(re.compile(rf"#/card/{cid}\?highlight=progress$"))
+    expect(page).to_have_url(re.compile(rf"#/card/{cid}$"))
     expect(page.locator("details", has_text="进展记录")).to_have_attribute("open", "")
     page.goto(f"{url}#/card/{cid}")
     page.reload()

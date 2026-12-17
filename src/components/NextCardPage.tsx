@@ -151,7 +151,7 @@ export function NextCardPage({
   openDesk,
   selectedAssistantKeys,
   dispatchFirst,
-  highlightProgress,
+  highlightSeq,
   openPalette,
   calendarRevision,
   dispatchRevision,
@@ -180,7 +180,7 @@ export function NextCardPage({
       openDesk={openDesk}
       selectedAssistantKeys={selectedAssistantKeys}
       dispatchFirst={dispatchFirst}
-      highlightProgress={highlightProgress}
+      highlightSeq={highlightSeq}
       openPalette={openPalette}
       calendarRevision={calendarRevision}
       dispatchRevision={dispatchRevision}
@@ -202,7 +202,7 @@ function NextCardWorkspace({
   openDesk,
   selectedAssistantKeys,
   dispatchFirst,
-  highlightProgress,
+  highlightSeq,
   openPalette,
   calendarRevision,
   dispatchRevision,
@@ -235,7 +235,7 @@ function NextCardWorkspace({
 
   const [progress, setProgress] = useState("");
   const [editingProgress, setEditingProgress] = useState(false);
-  const progressView = useProgressHighlight(!!highlightProgress, card.completed?.length ?? 0);
+  const progressView = useProgressHighlight(highlightSeq ?? 0, card.completed?.length ?? 0);
   const [activityOpen, setActivityOpen] = useState(false);
   const [activityCount, setActivityCount] = useState<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -702,7 +702,7 @@ function NextCardWorkspace({
                 ) : !card.completed?.length ? (
                   <NextEmpty>暂无进展记录，可在页头输入框快速追加。</NextEmpty>
                 ) : (
-                  <ol className="grid gap-2" ref={progressView.listRef}>
+                  <ol className="next-card-progress-list grid gap-2" ref={progressView.listRef}>
                     {card.completed.map((entry, idx) => (
                       <li key={idx} className={cn("next-list-row", idx === progressView.mark && "next-card-new-progress")}>
                         <span className="next-muted-xs tabular-nums shrink-0">{idx + 1}.</span>

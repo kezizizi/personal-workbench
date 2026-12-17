@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { CardOpenOptions } from "@/lib/routes";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -431,7 +432,7 @@ export function NextRunTimeline({
   events: AgentEvent[];
   reload: () => Promise<void>;
   openRun?: (runId: string) => void;
-  openCard: (cardId: string, dispatch?: boolean) => void;
+  openCard: (cardId: string, options?: CardOpenOptions) => void;
 }) {
   const [draft, setDraft] = useState("");
   const [pendingAction, setPendingAction] = useState<PendingRunAction>(null);
@@ -574,7 +575,7 @@ export function NextRunTimeline({
             <NextButton
               data-feature="DISPATCH-05.01"
               variant="secondary" size="sm"
-              onClick={() => openCard(card.id, !archive)}
+              onClick={() => openCard(card.id, { dispatch: !archive })}
             >
               <span>{archive ? "打开行动卡" : "回行动卡派单"}</span>
               <ArrowUpRight className="size-4" aria-hidden="true" />

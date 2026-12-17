@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isMainRun } from "@/lib/cardAttention";
 import { CircleHelp, RefreshCw, Send } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -239,7 +240,7 @@ function NextOrcaQuestion({ cardId }: { cardId: string }) {
 function NextRunBoard({ cardId, refresh, viewResult }: { cardId: string; refresh: () => Promise<void>; viewResult?: (cardId: string) => void }) {
   const [selected, setSelected] = useState("");
   const { runs, events, reload } = useRuns(selected);
-  const run = useMemo(() => runs.filter(item => item.card_id === cardId)[0], [runs, cardId]);
+  const run = useMemo(() => runs.filter(item => item.card_id === cardId && isMainRun(item))[0], [runs, cardId]);
   const [answer, setAnswer] = useState("");
   const [pending, setPending] = useState<VerificationItem[]>([]);
   const [reasons, setReasons] = useState<Record<string, string>>({});

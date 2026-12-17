@@ -96,6 +96,14 @@ export function NextActionGraph({
   const arrowId = useId();
   const layoutDisabledId = useId();
   const step = graph.nodes.find((node) => node.id === active);
+  // 保存失败：在步骤编辑区内就近显示（没选中步骤时显示在图下方），带「重试」。
+  const saveNotice = saveError && (
+    <NextNotice
+      tone="danger"
+      className="w-full basis-full"
+      action={<NextButton size="sm" variant="secondary" disabled={saving} onClick={onRetry}>重试</NextButton>}
+    >{saveError}</NextNotice>
+  );
 
   useEffect(() => () => { edgeCleanupRef.current?.(); }, []);
 
@@ -641,13 +649,7 @@ export function NextActionGraph({
         {step && (
           <div data-feature="CARD-04.09" className="next-graph-editor-bar">
             <span className="next-muted-xs font-bold">编辑步骤</span>
-            {saveError && (
-              <NextNotice
-                tone="danger"
-                className="w-full basis-full"
-                action={<NextButton size="sm" variant="secondary" disabled={saving} onClick={onRetry}>重试</NextButton>}
-              >{saveError}</NextNotice>
-            )}
+            {saveNotice}
             <textarea
               className="next-field-textarea next-zone-textarea w-full basis-full"
               rows={1}
@@ -742,12 +744,7 @@ export function NextActionGraph({
             </NextButton>
           </div>
         )}
-        {saveError && !step && (
-          <NextNotice
-            tone="danger"
-            action={<NextButton size="sm" variant="secondary" disabled={saving} onClick={onRetry}>重试</NextButton>}
-          >{saveError}</NextNotice>
-        )}
+        {!step && saveNotice}
       </div>
     </>
   );

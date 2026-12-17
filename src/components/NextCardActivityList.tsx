@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import type { ActivityEntry } from "@/lib/apiTypes";
 import { mergeActivity } from "@/lib/cardActivity";
-import { Notice } from "./shared";
-import { NextEmpty } from "./next-ui";
+import { NextEmpty, NextNotice } from "./next-ui";
 
 /** 卡片动态列表（CARD-06.02）：同一秒内、同一来源、内容相同的记录合并显示，标「×N」。 */
 export function NextCardActivityList({
@@ -36,7 +35,7 @@ export function NextCardActivityList({
 
   return (
     <>
-      {error && <Notice error>{error}</Notice>}
+      {error && <NextNotice tone="danger">{error}</NextNotice>}
       {!entries && !error && <NextEmpty>正在读取动态…</NextEmpty>}
       {entries && !entries.length && <NextEmpty>还没有动态。</NextEmpty>}
       {!!entries?.length && (

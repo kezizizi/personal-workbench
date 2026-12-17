@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { CardOpenOptions } from "@/lib/routes";
 import { ExternalLink } from "lucide-react";
 import type { CandidateItem, ImportCandidate, Landing, LandingAction, VerificationItem } from "@/lib/apiTypes";
 import { cardStates, scheduleDateTime, type Overview } from "@/lib/model";
@@ -17,7 +18,7 @@ export function NextCandidate({ item, draft, cards, categories, timeZone, busy, 
   busy: boolean; error?: string; editing: boolean; selected: boolean; ignoreReason: string;
   toggleSelected: (checked: boolean) => void; toggleEditing: () => void;
   change: (patch: Partial<Draft>) => void; setField: (key: string, value: string) => void; setIgnoreReason: (value: string) => void;
-  confirm: () => void; ignore: () => void; restore: () => void; openCard: (id: string, highlight?: "progress") => void; openEntry: (id: string) => void;
+  confirm: () => void; ignore: () => void; restore: () => void; openCard: (id: string, options?: CardOpenOptions) => void; openEntry: (id: string) => void;
 }) {
   const row: ImportCandidate = item.candidate;
   const suggestion = item.suggestion;
@@ -128,7 +129,7 @@ export function NextCandidate({ item, draft, cards, categories, timeZone, busy, 
       {row.state === "applied" && row.result && <NextButton size="sm" onClick={() => {
         const result = row.result!;
         if (result.kind === "entry") openEntry(result.id);
-        else openCard(result.id, "progress");
+        else openCard(result.id, { highlight: "progress" });
       }}><ExternalLink className="size-4" aria-hidden="true" />查看结果</NextButton>}
     </div>
   </>;
@@ -136,7 +137,7 @@ export function NextCandidate({ item, draft, cards, categories, timeZone, busy, 
 
 /** 助手回写的待核验条目：看清拟变更后确认（应用到卡片）或退回（写原因，助手可见）。 */
 export function NextVerification({ item, busy, error, timeZone, openCard, answer }: {
-  item: VerificationItem; busy: boolean; timeZone?: string; error?: string; openCard: (id: string, highlight?: "progress") => void;
+  item: VerificationItem; busy: boolean; timeZone?: string; error?: string; openCard: (id: string, options?: CardOpenOptions) => void;
   answer: (command: "confirm" | "return", reason: string) => Promise<boolean>;
 }) {
   const row = item.verification;
@@ -158,7 +159,7 @@ export function NextVerification({ item, busy, error, timeZone, openCard, answer
     <div className="next-inbox-cardline">
       <span className="next-inbox-meta">行动卡</span>
       {item.card ? <>
-        <NextButton size="sm" variant="ghost" onClick={() => openCard(item.card!.id, row.state === "confirmed" ? "progress" : undefined)}>{item.card.name}</NextButton>
+        <NextButton size="sm" variant="ghost" onClick={() => openCard(item.card!.id, row.state === "confirmed" ? { highlight: "progress" } : undefined)}>{item.card.name}</NextButton>
         <NextStatusBadge value={item.card.status} />
       </> : <span className="next-inbox-meta">已删除</span>}
     </div>
