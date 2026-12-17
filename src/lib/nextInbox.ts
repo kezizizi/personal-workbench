@@ -1,6 +1,6 @@
 /** 新版收件箱的纯函数：大白话文案、采集进度与时间格式。无副作用，由 nextInbox.test.mjs 覆盖。 */
 
-import type { CandidateItem, Landing, LandingAction } from "./apiTypes.ts";
+import type { CandidateItem, InboxResult, Landing, LandingAction } from "./apiTypes.ts";
 import { scheduleDateTime } from "./model.ts";
 
 export const COLLECT_STAGE_ORDER = [
@@ -54,7 +54,7 @@ export function friendlyWechatError(text: string): string {
 export const fileNameOf = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 
 export type RunLike = {
-  state: string; stage: string; error?: string | null; error_detail?: string | null; elapsed_seconds: number;
+  state: string; stage: string; error?: string | null; error_code?: string | null; error_detail?: string | null; elapsed_seconds: number;
   progress?: { completed: number; total: number } | null;
   stages: { stage: string; state: string; error_detail?: string | null }[];
   started_at?: string | null; finished_at?: string | null; last_progress_at?: string | null;
@@ -82,8 +82,14 @@ export function failureSentence(run: RunLike): string {
 export function lastRunLine(run?: RunLike, timeZone?: string | null): string {
   if (!run) return "还没有采集记录";
   const when = formatMoment(run.finished_at || run.started_at, timeZone);
-  return `上次采集${when ? ` ${when}` : ""} · ${collectStateNames[run.state] || run.state}`;
+  return `上次采集${when ? ` ${when}` : ""} · ${runStateName(run)}`;
 }
+
+/** 用户自己取消的采集：不算失败，不推进采集进度。 */
+export const isCancelledRun = (run?: { error_code?: string | null }) => run?.error_code === "wechat_collect_cancelled";
+
+export const runStateName = (run: { state: string; error_code?: string | null }) =>
+  isCancelledRun(run) ? "已取消" : collectStateNames[run.state] || run.state;
 
 /** 停滞时的提示：几分钟没有进展，以及去哪里排查。 */
 export function stalledHint(run: RunLike, now = Date.now()): string {
@@ -94,10 +100,11 @@ export function stalledHint(run: RunLike, now = Date.now()): string {
 
 /** 采集结束后的一句话结果。 */
 export function collectionResultLine(result: {
-  total_messages?: number; watermark_advanced?: boolean; error?: string; message?: string;
+  status?: string; total_messages?: number; watermark_advanced?: boolean; error?: string; message?: string;
   analysis?: { status: string; pending_count: number; error?: string };
 } | undefined): string {
   if (!result) return "采集已结束，请查看近期采集轮次。";
+  if (result.status === "cancelled") return "已取消采集，采集进度没有前移。";
   const count = typeof result.total_messages === "number" ? `已归档 ${result.total_messages} 条消息` : "";
   const progress = result.watermark_advanced === true ? "采集进度已前移" : result.watermark_advanced === false ? "采集进度没有前移" : "";
   const chain = result.analysis ? [
@@ -167,7 +174,7 @@ export const backfillStages: Record<string, string> = {
 };
 export const scopeChoices = [["archive_only", "保留仅归档"], ["collect", "采集并分析"], ["exclude", "今后不采集"]] as const;
 
-export type Draft = { action: LandingAction | ""; cardId: string; fields: Record<string, string>; progress?: string; sourceText?: string; dropped: string[] };
+export type Draft = { revision?: number; action: LandingAction | ""; cardId: string; fields: Record<string, string>; progress?: string; sourceText?: string; dropped: string[] };
 
 export function initialDraft(item: CandidateItem): Draft {
   const suggestion = item.suggestion;
@@ -184,4 +191,83 @@ export function landingOf(item: CandidateItem, draft: Draft): Landing | undefine
   }
   if (draft.dropped.length) landing.attachments = item.candidate.attachments.filter(path => !draft.dropped.includes(path));
   return landing;
+}
+
+const CARD_NAME_LIMIT = 12;
+const truncated = (text: string) => [...text].length > CARD_NAME_LIMIT ? `${[...text].slice(0, CARD_NAME_LIMIT).join("")}…` : text;
+
+/** 确认按钮的文字：写出落地方式；追加时写出目标卡名（太长截断）。 */
+export function confirmButtonLabel(draft: Draft, cardName?: string): string {
+  if (!draft.action) return "确认";
+  if (draft.action === "append" && draft.cardId && cardName) return `确认：追加到「${truncated(cardName)}」`;
+  return `确认：${landingNames[draft.action]}`;
+}
+
+export type ReceiptLink = { kind: "entry" | "card"; id: string } | { kind: "handled" };
+
+/** 全部失败时只报失败：只有一项就带原因，多项请看各条目。 */
+export function batchFailureLine(results: InboxResult[]): string {
+  const failed = results.filter(result => !result.ok);
+  return failed.length === 1 && failed[0].error ? `1 项未处理：${failed[0].error}` : `${failed.length} 项未处理，原因见各条目`;
+}
+
+/** 确认后的回执：只确认了一项时写明去向并给「查看」；批量时写数量并指向「已处理」。 */
+export function confirmReceipt(results: InboxResult[], lookup: { titleOf: (id: string) => string; cardNameOf: (id: string) => string | undefined }): { text: string; link?: ReceiptLink } {
+  const done = results.filter(result => result.ok);
+  const failed = results.length - done.length;
+  const single = results.length === 1 ? done[0]?.result : undefined;
+  if (single) {
+    if (single.kind === "entry") {
+      const title = lookup.titleOf(done[0].id);
+      return { text: title ? `已建为日程「${title}」` : "已建为日程", link: { kind: "entry", id: single.id } };
+    }
+    const name = lookup.cardNameOf(single.id);
+    return { text: name ? `已追加到「${name}」` : "已追加到行动卡", link: { kind: "card", id: single.id } };
+  }
+  if (!done.length) return { text: batchFailureLine(results) };
+  return { text: `已确认 ${done.length} 项${failed ? `，${failed} 项未处理` : ""}`, link: { kind: "handled" } };
+}
+
+/** 候选的编辑草稿里有没有用户改过的内容（落地方式和目标卡是建议值，不算）。 */
+export const draftHasEdits = (draft: Draft) => Object.keys(draft.fields).length > 0 || draft.progress !== undefined || draft.dropped.length > 0;
+
+/** 读到最新候选后核对草稿：版本对不上的整份丢弃（并记下是哪些），目标卡已不存在的只丢目标卡。 */
+export function reconcileDrafts(drafts: Record<string, Draft>, candidates: { id: string; revision: number }[], cardIds: string[]):
+  { drafts: Record<string, Draft>; stale: string[] } {
+  const next: Record<string, Draft> = { ...drafts };
+  const stale: string[] = [];
+  for (const { id, revision } of candidates) {
+    const draft = next[id];
+    if (!draft) continue;
+    if (draft.revision !== undefined && draft.revision !== revision) { delete next[id]; stale.push(id); continue; }
+    if (draft.cardId && !cardIds.includes(draft.cardId)) next[id] = { ...draft, cardId: "" };
+  }
+  return { drafts: next, stale };
+}
+
+/** 本机草稿只留还在待处理里的条目。 */
+export const pruneDrafts = (drafts: Record<string, Draft>, keep: string[]) =>
+  Object.fromEntries(Object.entries(drafts).filter(([id]) => keep.includes(id)));
+
+const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === "string");
+
+/** 读本机存的草稿：坏数据一律丢弃，只留形状正确的条目。 */
+export function parseStoredDrafts(raw: string | null): Record<string, Draft> {
+  if (!raw) return {};
+  let data: unknown;
+  try { data = JSON.parse(raw); } catch { return {}; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+  const drafts: Record<string, Draft> = {};
+  for (const [id, row] of Object.entries(data as Record<string, unknown>)) {
+    if (!row || typeof row !== "object") continue;
+    const draft = row as Partial<Draft>;
+    const fields = draft.fields;
+    const validFields = !!fields && typeof fields === "object" && !Array.isArray(fields) && Object.values(fields).every(value => typeof value === "string");
+    if (!(draft.action === "" || draft.action === "entry" || draft.action === "append") || typeof draft.cardId !== "string" || !validFields || !isStringList(draft.dropped)) continue;
+    if (draft.progress !== undefined && typeof draft.progress !== "string") continue;
+    if (draft.revision !== undefined && typeof draft.revision !== "number") continue;
+    drafts[id] = { ...(draft.revision !== undefined ? { revision: draft.revision } : {}), action: draft.action, cardId: draft.cardId, fields: fields as Record<string, string>, dropped: draft.dropped,
+      ...(draft.progress !== undefined ? { progress: draft.progress } : {}) };
+  }
+  return drafts;
 }

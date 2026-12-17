@@ -833,7 +833,7 @@ def run_scheduled_wechat(now, follow_up):
 
     result = collect_wechat(trigger="scheduled", follow_up=follow_up,
                             on_result=report)
-    if not reported or result.code == 124:
+    if not reported or result.code == collect_runtime.EXIT_TIMEOUT:
         report(result)
     return result.code
 

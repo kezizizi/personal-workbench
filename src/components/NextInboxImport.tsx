@@ -1,10 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Play } from "lucide-react";
+import { Play, Square } from "lucide-react";
 import type { ArchiveDetail, Log, Run } from "@/lib/apiTypes";
 import type { Overview, Setup } from "@/lib/model";
 import { wechatPrerequisite } from "@/lib/setup";
 import {
-  collectStateNames, currentStageSentence, failureSentence, fileNameOf, formatMoment, friendlyWechatError, lastRunLine, mergeCollectRows, overallPercent, stalledHint,
+  currentStageSentence, failureSentence, fileNameOf, formatMoment, friendlyWechatError, isCancelledRun, lastRunLine, mergeCollectRows, overallPercent, runStateName, stalledHint,
   type CollectRow,
 } from "@/lib/nextInbox";
 import { InboxTag } from "./NextInboxParts";
@@ -14,7 +14,7 @@ import { NextButton, NextCheckbox, NextDisabledReason, NextDisclosure, NextEmpty
 const windowLine = (window: { start?: string; end?: string; hours?: number | null } | null | undefined, tz?: string) =>
   !window?.end ? "没有写明时间范围" : `${window.start ? formatMoment(window.start, tz) : "未记录"} → ${formatMoment(window.end, tz)}${typeof window.hours === "number" ? `（${window.hours} 小时）` : ""}`;
 
-const failedState = (run?: Run) => !!run && (run.state === "failed" || run.state === "interrupted" || run.state === "partial");
+const failedState = (run?: Run) => !!run && !isCancelledRun(run) && (run.state === "failed" || run.state === "interrupted" || run.state === "partial");
 
 /** 滚入可见位置；尊重「减少动态效果」。 */
 function revealElement(element: Element | null | undefined) {
@@ -73,9 +73,10 @@ function CollectRowView({ row, detail, busy, analyzing, openingPath, previewingP
   return <div className="next-inbox-log">
     <div className="next-inbox-item-head">
       <span className="next-inbox-item-title">{when}</span>
-      <InboxTag tone={tone}>{run ? collectStateNames[run.state] || run.state : "已归档"}</InboxTag>
+      <InboxTag tone={tone}>{run ? runStateName(run) : "已归档"}</InboxTag>
     </div>
     {meta && <p className="next-inbox-meta">{meta}</p>}
+    {run && isCancelledRun(run) && <p className="next-inbox-meta">已取消，采集进度未前移{log ? "；已读到的消息仍保存在本机归档" : ""}。</p>}
     {bad && run && !hideReason && <p className="next-inbox-meta">{failureSentence(run)}</p>}
     {log && <div className="next-inbox-actions">
       <NextButton size="sm" variant="ghost" disabled={busy} onClick={() => open(log.md_path)}>{openingPath === log.md_path ? "读取中…" : "查看分析结果"}</NextButton>
@@ -115,7 +116,7 @@ export function NextInboxImport({ open, overview, setup, refresh, openSettings, 
   const analysisLine = wechat.analysis?.progress
     ? `正在分析 · ${wechat.analysis.progress.total > 1 ? `第 ${Math.min(wechat.analysis.progress.completed + 1, wechat.analysis.progress.total)}/${wechat.analysis.progress.total} 批 · ` : ""}${analysisStageText(wechat.analysis.stage)}`
     : "正在准备分析…";
-  const errorText = wechat.collectionStart.error || wechat.archiveList.error || wechat.analysisStart.error || wechat.jobError || wechat.progressUndo.error || wechat.detailLoad.error || wechat.previewLoad.error;
+  const errorText = wechat.collectionStart.error || wechat.archiveList.error || wechat.analysisStart.error || wechat.jobError || wechat.collectionCancel.error || wechat.progressUndo.error || wechat.detailLoad.error || wechat.previewLoad.error;
   const rows = mergeCollectRows(runs?.recent_runs ?? [], wechat.logs ?? []);
   const analysisFailed = wechat.analysis?.state === "finished" && wechat.analysis.result?.ok === false && wechat.analysis.result.status !== "cancelled";
   const retryPath = wechat.analysis?.archive;
@@ -170,9 +171,12 @@ export function NextInboxImport({ open, overview, setup, refresh, openSettings, 
       <div className="next-inbox-statusline" aria-label="采集状态">
         {(wechat.runError || (!activeRun && !lastFailed)) && <p className="next-inbox-body">{wechat.runError ? wechat.runError : runs ? lastRunLine(lastRun, overview?.time_zone) : "读取采集状态中…"}</p>}
         <div className="next-inbox-actions">
-          <NextButton data-feature="INBOX-07.03" variant="primary" disabled={!!collectBlock} aria-describedby={collectBlock ? collectReason : undefined}
-            onClick={() => void wechat.startCollect()}><Play className="size-4" aria-hidden="true" />{wechat.collecting ? "采集中…" : "采集新消息"}</NextButton>
-          {collectBlock && <NextDisabledReason id={collectReason}>{collectBlock}</NextDisabledReason>}
+          {wechat.collectionId
+            ? <NextButton data-feature="INBOX-07.06" disabled={wechat.collectionCancel.busy} onClick={() => wechat.cancelCollect(wechat.collectionId!)}>
+              <Square className="size-4" aria-hidden="true" />{wechat.collectionCancel.busy ? "正在取消…" : "取消采集"}</NextButton>
+            : <NextButton data-feature="INBOX-07.03" variant="primary" disabled={!!collectBlock} aria-describedby={collectBlock ? collectReason : undefined}
+              onClick={() => void wechat.startCollect()}><Play className="size-4" aria-hidden="true" />{wechat.collecting ? "采集中…" : "采集新消息"}</NextButton>}
+          {collectBlock && !wechat.collectionId && <NextDisabledReason id={collectReason}>{collectBlock}</NextDisabledReason>}
         </div>
       </div>
 

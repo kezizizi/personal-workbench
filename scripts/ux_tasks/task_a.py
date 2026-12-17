@@ -14,7 +14,7 @@ def task_a(t):
     t.steps.append(("观察", "确认后提示=" + " | ".join(x.strip() for x in toast if x.strip())[:200]))
     t.steps.append(("观察", "候选仍在待处理列表=" + str(art(t, t1).count())))
     # 查看结果
-    view = t.pg.get_by_role("button", name=re.compile("查看结果"))
+    view = t.pg.get_by_role("button", name=re.compile("^(查看结果|查看)$"))
     t.steps.append(("观察", "页面上可见「查看结果」数=" + str(view.count())))
     if view.count() == 0:
         t.note_stuck("确认后就地看到「查看结果」", "条目从待处理消失，需切到「已处理」找", "多一次切换+在列表里找")
@@ -44,7 +44,7 @@ def task_a(t):
     t.steps.append(("观察", "确认按钮=" + btn.first.inner_text()))
     btn.first.click(); t.n["click"] += 1; t.steps.append(("点", "确认"))
     t.pg.wait_for_timeout(1200)
-    view = t.pg.get_by_role("button", name=re.compile("查看结果"))
+    view = t.pg.get_by_role("button", name=re.compile("^(查看结果|查看)$"))
     if view.count() == 0:
         t.click("tab", "已处理"); t.pg.wait_for_timeout(800)
         art(t, t2).get_by_role("button", name=re.compile("查看结果")).click(); t.n["click"] += 1; t.steps.append(("点", "查看结果"))

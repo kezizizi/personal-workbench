@@ -356,6 +356,82 @@ class CollectionStatusTests(unittest.TestCase):
         pid = int(child_pid.read_text())
         self.assert_process_exits(pid)
 
+    def test_cancel_stops_fake_collector_process_and_keeps_watermark(self):
+        """INBOX-07.06: cancelling a running manual collection kills the fake CLI process tree and never advances the watermark."""
+        child_pid = self.root / "cancel-child.pid"
+        wrapper = self.root / "cancel-wrapper.py"
+        wrapper.write_text(
+            "import pathlib, subprocess, sys\n"
+            "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
+            "pathlib.Path(sys.argv[1]).write_text(str(child.pid))\n"
+            "child.wait()\n", encoding="utf-8")
+
+        def collect(_args):
+            runtime.begin("history")
+            collector.run_wechat_cli(sys.executable, [str(wrapper), str(child_pid)])
+            (self.inbox / "_watermark.json").write_text("late write")
+            collector.print('{"ok": true, "total_messages": 1}')
+            return 0
+
+        def send(method, body):
+            handler = Mock(spec=server.WorkbenchHandler)
+            method(handler, body)
+            return handler.send_json.call_args.args
+
+        with (patch.object(collector, "CLI_TIMEOUT_SECONDS", 60),
+              patch.object(collector, "_run_collection", side_effect=collect)):
+            self.assertEqual(send(server.WorkbenchHandler.handle_wechat_collect_cancel, {"job_id": "missing"})[0], 404)
+            code, job = send(server.WorkbenchHandler.handle_wechat_collect_start, {"mode": "days", "days": 1})
+            self.assertEqual(code, 202)
+            end = time.monotonic() + 15
+            while not child_pid.exists() and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertTrue(child_pid.exists(), "fake collector never started its child process")
+            started = time.monotonic()
+            code, _ = send(server.WorkbenchHandler.handle_wechat_collect_cancel, {"job_id": job["job_id"]})
+            self.assertEqual(code, 202)
+            while wechat_jobs.status(job["job_id"])["state"] != "finished" and time.monotonic() < end:
+                time.sleep(0.02)
+            finished = wechat_jobs.status(job["job_id"])
+            # The child sleeps 60 real seconds: finishing early proves the cancel killed it.
+            self.assertEqual(finished["state"], "finished")
+            self.assertLess(time.monotonic() - started, 10)
+            self.assertEqual(finished["result"]["status"], "cancelled")
+            self.assertIs(finished["result"]["watermark_advanced"], False)
+            last = self.get_status()[1]["last_run"]
+            self.assertEqual((last["state"], last["stage"], last["error_code"]), ("interrupted", "history", "wechat_collect_cancelled"))
+            self.assertFalse((self.inbox / "_watermark.json").exists())
+            self.assert_process_exits(int(child_pid.read_text()))
+            # A finished job can no longer be cancelled, and the collection lock is free again.
+            self.assertEqual(send(server.WorkbenchHandler.handle_wechat_collect_cancel, {"job_id": job["job_id"]})[0], 409)
+            self.assertTrue(runtime._COLLECT_LOCK.acquire(blocking=False))
+            runtime._COLLECT_LOCK.release()
+
+    def test_cancel_is_refused_once_the_watermark_stage_started(self):
+        release = threading.Event()
+        entered = threading.Event()
+
+        def collect(_args):
+            runtime.begin("watermark")
+            entered.set()
+            release.wait(10)
+            collector.print('{"ok": true, "total_messages": 1}')
+            return 0
+
+        handler = Mock(spec=server.WorkbenchHandler)
+        with patch.object(collector, "_run_collection", side_effect=collect):
+            try:
+                server.WorkbenchHandler.handle_wechat_collect_start(handler, {"mode": "days", "days": 1})
+                job_id = handler.send_json.call_args.args[1]["job_id"]
+                self.assertTrue(entered.wait(10))
+                server.WorkbenchHandler.handle_wechat_collect_cancel(handler, {"job_id": job_id})
+                self.assertEqual(handler.send_json.call_args.args[0], 409)
+            finally:
+                release.set()
+                end = time.monotonic() + 10
+                while wechat_jobs.status(job_id)["state"] != "finished" and time.monotonic() < end:
+                    time.sleep(0.02)
+
     def test_watchdog_bounds_model_transport_during_follow_up(self):
         handler = Mock(spec=server.WorkbenchHandler)
         release = threading.Event()
