@@ -2,8 +2,13 @@ import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { Search } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ScopeBoardResult, ScopeColumn, ScopeRow, ScopeScan } from "@/lib/apiTypes";
-import { identityTooLong } from "./IdentityProfile";
-import { SCOPE_COLUMNS } from "./ScopeBoard";
+import { identityTooLong } from "@/lib/model";
+
+const SCOPE_COLUMNS: { value: ScopeColumn; label: string; hint: string }[] = [
+  { value: "collect", label: "采集并分析", hint: "保存消息，并发给模型提取事项" },
+  { value: "archive_only", label: "仅归档", hint: "只保存在本机，不分析" },
+  { value: "exclude", label: "不采集", hint: "不保存也不分析" },
+];
 import { useAction } from "./shared";
 import { NextIdentityField } from "./NextIdentityField";
 import { NextButton, NextCheckbox, NextDialog, NextNotice } from "./next-ui";

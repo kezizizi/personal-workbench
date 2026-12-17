@@ -11,7 +11,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from live_server import live_server, legacy_page  # noqa: E402
+from live_server import live_server  # noqa: E402
 
 
 def run_browser_checks(url: str, csrf: str, shots: Path | None = None) -> None:
@@ -19,7 +19,7 @@ def run_browser_checks(url: str, csrf: str, shots: Path | None = None) -> None:
         edge = Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
         use_edge = not Path(playwright.chromium.executable_path).is_file() and edge.is_file()
         browser = playwright.chromium.launch(headless=True, executable_path=str(edge) if use_edge else None)
-        page = legacy_page(browser, viewport={"width": 1440, "height": 900}, device_scale_factor=1)
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
         errors: list[str] = []
         page.on("pageerror", lambda err: errors.append(str(err)))
         page.on("console", lambda msg: msg.type == "error" and errors.append(msg.text))
@@ -76,24 +76,25 @@ def run_browser_checks(url: str, csrf: str, shots: Path | None = None) -> None:
         if shots:
             page.screenshot(path=shots / "board-desktop.png")
 
-        # 4) 看板新建行动卡：只有持续推进，没有时间输入
+        # 4) 看板新建行动卡：没有时间输入（无截止日期/开始时间）
         page.get_by_role("banner").get_by_role("button", name="新建", exact=True).click()
-        create_dialog = page.get_by_role("dialog")
-        expect(create_dialog).to_contain_text("持续推进")
+        create_dialog = page.get_by_role("dialog", name="新建行动卡")
+        expect(create_dialog).to_be_visible()
         expect(create_dialog.get_by_label("行动卡截止日期")).to_have_count(0)
         expect(create_dialog.get_by_label("截止日期")).to_have_count(0)
         expect(create_dialog.get_by_label("开始时间")).to_have_count(0)
+        expect(create_dialog.locator('input[type="date"], input[type="datetime-local"], input[type="time"]')).to_have_count(0)
         create_dialog.get_by_role("button", name="关闭").click()
 
         # 5) 状态下拉不含「已停用」
-        status_select = page.get_by_role("combobox", name="行动卡状态")
+        status_select = page.locator('[data-feature~="BOARD-02.02"]')
         expect(status_select).not_to_contain_text("已停用")
 
         # 进卡片详情检查状态下拉也不含「已停用」与「行动卡截止日期」
-        page.locator("article").filter(has_text="今日待办转卡").get_by_role("button", name="展开").click()
-        expect(page.locator("h1")).to_have_text("今日待办转卡")
+        page.locator("article").filter(has_text="今日待办转卡").get_by_role("button", name="打开").click()
+        expect(page.get_by_role("heading", level=1, name="今日待办转卡")).to_be_visible()
         expect(page.get_by_label("行动卡截止日期")).to_have_count(0)
-        expect(page.get_by_role("combobox", name="状态")).not_to_contain_text("已停用")
+        expect(page.get_by_role("combobox", name="行动卡状态")).not_to_contain_text("已停用")
 
         # 6) 窄屏（390px）不横向溢出并截图
         page.set_viewport_size({"width": 390, "height": 844})

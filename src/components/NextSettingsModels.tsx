@@ -3,7 +3,7 @@ import { api } from "@/lib/api";
 import type { AssistantStatus, BalanceLine, Preview, Snapshot, SwitchPreview } from "@/lib/apiTypes";
 import type { ModelSource, Setup } from "@/lib/model";
 import { formatDateTime } from "@/lib/nextSettings";
-import { useAssistantStatus } from "./AssistantAccounts";
+import { useAssistantStatus } from "@/hooks/useAssistantStatus";
 import { useAction } from "./shared";
 import { NextButton, NextSelect } from "./next-ui";
 import { ConfirmBar, Pill, ReasonButton, SettingsField, SettingsNotice, SettingsSection } from "./NextSettingsParts";

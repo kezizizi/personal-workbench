@@ -2,11 +2,10 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Download } from "lucide-react";
 import type { CandidateItem, ProposalItem, SuggestionItem, VerificationItem } from "@/lib/apiTypes";
-import type { InboxPageProps } from "@/lib/pageRegistry";
-import { registerNextPage } from "@/lib/pageSwitch";
+import type { InboxPageProps } from "@/lib/pageProps";
+import { scopeChoices } from "@/lib/nextInbox";
 import { visibleTypes } from "@/lib/nextInbox";
 import { useNextInbox } from "@/hooks/useNextInbox";
-import { scopeChoices } from "./InboxQueue";
 import { NextCandidate, NextVerification } from "./NextInboxCandidate";
 import { NextInboxImport } from "./NextInboxImport";
 import { NextBackfill, NextLearningSuggestion, NextPreference, NextProposal, NextReviewTrigger, NextScopeItem } from "./NextInboxSuggestions";
@@ -121,4 +120,4 @@ export function NextInboxPage({ overview, setup, candidateMessage, refresh, open
   </section>;
 }
 
-registerNextPage("inbox", NextInboxPage);
+

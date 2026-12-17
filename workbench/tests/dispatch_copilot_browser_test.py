@@ -14,7 +14,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 from workspace_temp import temp_directory
 
 
@@ -28,7 +28,7 @@ def script_replies():
 
 
 def check(browser, url, work, shots):
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
@@ -114,7 +114,9 @@ def main():
             with live_server() as (port, _data, scratch), sync_playwright() as playwright:
                 work = scratch / "work"
                 work.mkdir()
-                browser = playwright.chromium.launch()
+                edge = Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft/Edge/Application/msedge.exe"
+                use_edge = not Path(playwright.chromium.executable_path).is_file() and edge.is_file()
+                browser = playwright.chromium.launch(executable_path=str(edge) if use_edge else None)
                 try:
                     check(browser, f"http://127.0.0.1:{port}/", work, shots)
                 finally:

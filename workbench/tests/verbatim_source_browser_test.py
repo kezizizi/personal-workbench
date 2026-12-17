@@ -12,7 +12,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 FEEDBACK = "- [2031-05-07 10:05] 王老师: 第三章的实验部分要补三组对照，下周一前发我，数据表单独成文件"
 REPLY = "- [2031-05-07 10:09] 我: 收到，周日晚上发您"
@@ -21,7 +21,7 @@ FOLLOW = "- [2031-05-07 10:12] 王老师: 好，另外附上 [文件] 对照表.
 
 def check(browser, url, shots, narrow):
     size = {"width": 390, "height": 844} if narrow else {"width": 1440, "height": 960}
-    page = legacy_page(browser, viewport=size, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport=size, timezone_id="Asia/Shanghai")
     page.clock.set_fixed_time(datetime(2031, 5, 8, 3, 15, tzinfo=timezone.utc))
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -51,16 +51,19 @@ def check(browser, url, shots, narrow):
     create("candidates", summary=f"没有原文{tag}", kind="task", goal="自己办")
 
     page.get_by_role("link", name=re.compile("^收件箱")).click()
-    queue = page.get_by_role("region", name="候选卡")
+    queue = page.get_by_role("region", name="待我处理")
 
-    # 默认展开原文：不用点任何东西就能看到原话；有原文的带可编辑框，没有的不出现
+    # 展开编辑查看原文：有原文的带只读框，没有的不出现
     card = queue.get_by_role("article", name=plain)
+    card.get_by_role("button", name="编辑").click()
     box = card.get_by_role("textbox", name="原文")
     expect(box).to_be_visible()
     expect(box).not_to_be_editable()
     for line in (FEEDBACK, REPLY, FOLLOW):
         expect(box).to_contain_text(line)
-    expect(queue.get_by_role("article", name=f"没有原文{tag}").get_by_role("textbox", name="原文")).to_have_count(0)
+    no_src = queue.get_by_role("article", name=f"没有原文{tag}")
+    no_src.get_by_role("button", name="编辑").click()
+    expect(no_src.get_by_role("textbox", name="原文")).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.screenshot(path=shots / f"verbatim-inbox-{'narrow' if narrow else 'desktop'}.png", full_page=True)
@@ -72,7 +75,9 @@ def check(browser, url, shots, narrow):
     assert "老师反馈修改稿" in created["notes"] and "原文：" not in created["notes"], created["notes"]
     for line in (FEEDBACK, REPLY, FOLLOW):
         assert line not in created["notes"], created["notes"]
-    expect(queue.get_by_role("article", name=edited).get_by_role("textbox", name="原文")).not_to_be_editable()
+    edited_card = queue.get_by_role("article", name=edited)
+    edited_card.get_by_role("button", name="编辑").click()
+    expect(edited_card.get_by_role("textbox", name="原文")).not_to_be_editable()
 
     # 已处理里原文只读
     queue.get_by_role("tab", name="已处理").click()

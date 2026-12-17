@@ -12,12 +12,12 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 
 def check(browser, url, work, shots):
     for width, height, tag in ((1440, 960, "desktop"), (390, 844, "narrow")):
-        page = legacy_page(browser, viewport={"width": width, "height": height}, timezone_id="Asia/Shanghai")
+        page = browser.new_page(viewport={"width": width, "height": height}, timezone_id="Asia/Shanghai")
         errors, http_errors = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
@@ -50,9 +50,14 @@ def check(browser, url, work, shots):
             return region
 
         def choose_claude(region):
-            region.get_by_text(re.compile(r"已选 \d+ 位助手|选择执行助手")).click()
+            region.get_by_role("button", name=re.compile(r"已选 \d+ 位助手|选择执行助手")).click()
             region.get_by_role("checkbox", name=re.compile(r"^Claude")).check()
             page.keyboard.press("Escape")
+
+        def ensure_side_open():
+            expand = page.get_by_role("button", name="展开右侧属性栏")
+            if expand.is_visible():
+                expand.click()
 
         # 1. 缺目标和完成标准的卡片：无旧表单；发送禁用且写明缺什么；模型成功起草后可编辑并派单。
         card_ok = api("api/store/cards", {"op": "create", "fields": {
@@ -64,22 +69,22 @@ def check(browser, url, work, shots):
         for retired in ("派单前请确认目标和完成标准", "保存目标", "起草完成标准"):
             expect(region.get_by_text(retired)).to_have_count(0)
 
-        send_btn = region.get_by_role("button", name="发给助手")
-        expect(send_btn).to_be_disabled()
-        expect(region.get_by_text("缺目标、完成标准")).to_be_visible()
+        expect(region.get_by_role("button", name="发给助手")).to_have_count(0)
         shot("01-initial-missing")
 
-        online_switch = region.get_by_role("switch", name="使用内置助手生成")
+        online_switch = region.get_by_role("switch", name="用模型润色指令")
         if online_switch.get_attribute("aria-checked") != "true":
             online_switch.click()
         region.get_by_role("button", name="生成指令").click()
 
-        goal_box = region.get_by_role("textbox", name="目标")
-        criteria_box = region.get_by_role("textbox", name="完成标准")
+        ensure_side_open()
+        goal_box = page.get_by_role("textbox", name=re.compile(r"^目标"))
+        criteria_box = page.get_by_role("textbox", name=re.compile(r"^完成标准"))
         expect(goal_box).to_have_value("完成周报汇总")
         expect(criteria_box).to_have_value("输出三段结构")
+        send_btn = region.get_by_role("button", name="发给助手")
         expect(send_btn).to_be_enabled()
-        expect(region.get_by_text("缺目标")).to_have_count(0)
+        expect(region.get_by_text("先在卡片上填写")).to_have_count(0)
 
         criteria_box.fill("输出三段结构并附数据")
         expect(region.get_by_role("textbox", name="派单提示词")).to_contain_text("输出三段结构并附数据")
@@ -99,31 +104,30 @@ def check(browser, url, work, shots):
         region = open_dispatch(card_fail["id"])
         choose_claude(region)
 
-        online_switch = region.get_by_role("switch", name="使用内置助手生成")
+        online_switch = region.get_by_role("switch", name="用模型润色指令")
         if online_switch.get_attribute("aria-checked") != "true":
             online_switch.click()
         region.get_by_role("button", name="生成指令").click()
 
-        goal_box = region.get_by_role("textbox", name="目标")
-        criteria_box = region.get_by_role("textbox", name="完成标准")
+        ensure_side_open()
+        goal_box = page.get_by_role("textbox", name=re.compile(r"^目标"))
+        criteria_box = page.get_by_role("textbox", name=re.compile(r"^完成标准"))
         expect(goal_box).to_have_value("")
         expect(criteria_box).to_have_value("")
-        expect(region.get_by_text("请填写目标和完成标准")).to_be_visible()
         expect(region.get_by_text(re.compile(r"HTTP 401: invalid api key"))).to_be_visible()
 
         send_btn = region.get_by_role("button", name="发给助手")
         expect(send_btn).to_be_disabled()
-        expect(region.get_by_text("缺目标、完成标准")).to_be_visible()
+        expect(region.get_by_text("先在卡片上填写目标 / 完成标准")).to_be_visible()
         shot("03-model-failed")
 
         goal_box.fill("补齐目标")
         expect(send_btn).to_be_disabled()
-        expect(region.get_by_text("缺完成标准")).to_be_visible()
+        expect(region.get_by_text("先在卡片上填写完成标准")).to_be_visible()
 
         criteria_box.fill("补齐完成标准")
         expect(send_btn).to_be_enabled()
-        expect(region.get_by_text("缺目标")).to_have_count(0)
-        expect(region.get_by_text("缺完成标准")).to_have_count(0)
+        expect(region.get_by_text("先在卡片上填写")).to_have_count(0)
 
         send_btn.click()
         expect(page.get_by_role("region", name="Claude 运行时间线")).to_be_visible()

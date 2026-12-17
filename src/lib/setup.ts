@@ -99,3 +99,16 @@ export function pickDefaultAgents(
   candidates.sort((a, b) => a[0] - b[0]);
   return candidates.length ? [candidates[0][1]] : [];
 }
+
+export function assistantOptions(setup?: Setup): Record<string, string> {
+  return { ...(setup?.assistants_catalog || {}) };
+}
+
+export function initialAssistants(setup?: Setup): string[] {
+  const options = assistantOptions(setup);
+  return assistantKeys(setup?.settings.tools, options, setup?.agent_aliases);
+}
+
+export function initialRules(setup?: Setup) {
+  return normalizedRules(routingRules(setup), assistantOptions(setup), setup?.agent_aliases);
+}

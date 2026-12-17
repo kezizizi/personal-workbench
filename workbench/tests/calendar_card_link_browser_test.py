@@ -1,17 +1,18 @@
 """Exercise card-calendar linking, deadline cards, bidirectional jump, and card deletion in a real browser."""
 
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 
 def check(browser, url, shots):
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
     page.clock.set_fixed_time(datetime(2031, 5, 8, 3, 15, tzinfo=timezone.utc))
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -40,8 +41,7 @@ def check(browser, url, shots):
     page.get_by_role("button", name="新建日程").click()
     dialog = page.get_by_role("dialog", name="新建日程")
     dialog.get_by_label("名称").fill("导师组会")
-    dialog.get_by_role("combobox", name="关联行动卡").click()
-    page.get_by_role("option", name="论文初稿").click()
+    dialog.get_by_role("combobox", name="关联行动卡").select_option(label="论文初稿")
     dialog.get_by_role("button", name="保存").click()
 
     entry_btn = grid.get_by_role("button", name="导师组会")
@@ -51,12 +51,12 @@ def check(browser, url, shots):
     if shots:
         page.screenshot(path=shots / "calendar-entry-linked-card.png")
     dialog.get_by_role("button", name="查看行动卡").click()
-    expect(page.locator("h1")).to_have_text("论文初稿")
+    expect(page.get_by_role("heading", level=1, name="论文初稿")).to_be_visible()
 
-    linked_section = page.get_by_role("region", name="关联日程")
+    linked_section = page.locator('[data-feature~="CARD-03.01"]')
     expect(linked_section).to_be_visible()
     expect(linked_section).to_contain_text("1 条")
-    linked_entry = linked_section.get_by_role("button", name="活动 导师组会")
+    linked_entry = linked_section.get_by_role("button", name=re.compile("导师组会"))
     expect(linked_entry).to_be_visible()
     if shots:
         page.screenshot(path=shots / "card-linked-schedules.png")
@@ -66,7 +66,7 @@ def check(browser, url, shots):
     dialog = page.get_by_role("dialog", name="编辑日程")
     expect(dialog.get_by_label("名称")).to_have_value("导师组会")
     dialog.get_by_role("button", name="查看行动卡").click()
-    expect(page.locator("h1")).to_have_text("论文初稿")
+    expect(page.get_by_role("heading", level=1, name="论文初稿")).to_be_visible()
 
     # 3. 删除卡片不删除日程，日程失去关联并给出提示
     page.get_by_role("button", name="删除行动卡").click()
@@ -79,7 +79,7 @@ def check(browser, url, shots):
     expect(dialog.get_by_text("原关联的行动卡已删除，此日程已失去关联。")).to_be_visible()
     if shots:
         page.screenshot(path=shots / "calendar-entry-card-deleted.png")
-    dialog.get_by_role("button", name="取消").click()
+    dialog.get_by_role("button", name="关闭").click()
 
     # 4. 窄屏无横向溢出
     page.set_viewport_size({"width": 390, "height": 844})

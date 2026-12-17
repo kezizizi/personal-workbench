@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { publishSettingsTab } from "@/lib/paletteContext";
 import { api } from "@/lib/api";
 import type { Report, SettingsResult } from "@/lib/apiTypes";
-import type { SettingsPageProps } from "@/lib/pageRegistry";
-import { registerNextPage } from "@/lib/pageSwitch";
+import type { SettingsPageProps } from "@/lib/pageProps";
 import { SETTINGS_GROUPS, legacyTabVisible, resolveSettingsTab, settingsTabs } from "@/lib/nextSettings";
 import { routeHash } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -13,7 +12,7 @@ import { NextSettingsMessages, useMessagesForm } from "./NextSettingsMessages";
 import { NextSettingsModels } from "./NextSettingsModels";
 import { NextSettingsAssistants } from "./NextSettingsAssistants";
 import { NextSettingsPreferences } from "./NextSettingsPreferences";
-import { NextSettingsDiagnostics, NextSettingsIdentity, NextSettingsInterface, NextSettingsLegacy, NextSettingsTime, useTimeForm } from "./NextSettingsSystem";
+import { NextSettingsDiagnostics, NextSettingsIdentity, NextSettingsLegacy, NextSettingsTime, useTimeForm } from "./NextSettingsSystem";
 import { SettingsNotice } from "./NextSettingsParts";
 
 /** 新版设置页：左侧分组导航（窄屏改顶部下拉）+ 当前标签的面板。数据与动作全部复用旧版接口与逻辑。 */
@@ -78,7 +77,6 @@ export function NextSettings({ setup, refresh, tab }: SettingsPageProps) {
         {current === "preferences" && <NextSettingsPreferences setup={setup} />}
         {current === "identity" && <NextSettingsIdentity />}
         {current === "time" && <NextSettingsTime setup={setup} form={timeForm} save={save} busy={action.busy} />}
-        {current === "interface" && <NextSettingsInterface />}
         {current === "legacy" && <NextSettingsLegacy googleCredentialPresent={googleCredentialPresent} hasMigration={hasMigration} migration={migration}
           setMigration={setMigration} report={report} setReport={setReport} refresh={refresh} toast={show} />}
         {current === "diagnostics" && <NextSettingsDiagnostics />}
@@ -88,4 +86,4 @@ export function NextSettings({ setup, refresh, tab }: SettingsPageProps) {
   </section>;
 }
 
-registerNextPage("settings", NextSettings);
+

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 from workspace_temp import temp_directory
 
 SENTINEL = "哨兵消息正文甲乙丙"
@@ -46,7 +46,7 @@ def shot(page, shots, name):
 
 
 def check(browser, url, shots, viewport, tag):
-    page = legacy_page(browser, viewport=viewport, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport=viewport, timezone_id="Asia/Shanghai")
     errors, http_errors, scope_posts = [], [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
@@ -70,8 +70,10 @@ def check(browser, url, shots, viewport, tag):
     # 全新安装：只有一个入口，没有 0 行的规则表，高级规则默认折叠。
     entry = page.get_by_role("button", name="让助手帮我设置")
     expect(entry).to_be_visible()
-    expect(page.get_by_role("button", name="高级规则")).to_have_attribute("aria-expanded", "false")
-    expect(page.get_by_text("管理规则")).to_have_count(0)
+    advanced = page.locator('details[data-feature="SETTINGS-03.01"]')
+    expect(advanced).to_be_visible()
+    expect(advanced).not_to_have_js_property("open", True)
+    expect(page.get_by_text("管理规则")).not_to_be_visible()
     expect(page.get_by_role("button", name="撤销最近一次应用")).to_have_count(0)
     shot(page, shots, f"{tag}-1-entry.png")
 
@@ -104,9 +106,32 @@ def check(browser, url, shots, viewport, tag):
     expect(collect.get_by_text("课程通知，你是助教")).to_be_visible()
     shot(page, shots, f"{tag}-4-board.png")
 
+    def drag_card(session_id, target_col):
+        card = dialog.locator(f'[data-session="{session_id}"]')
+        handle = card.locator("p").first
+        handle.scroll_into_view_if_needed()
+        src_box = handle.bounding_box()
+        dst_box = target_col.bounding_box()
+        footer_box = dialog.locator(".next-scope-footer").bounding_box()
+        bottom_limit = footer_box["y"] if footer_box else viewport["height"]
+        if src_box and dst_box and 0 <= dst_box["y"] + 24 < bottom_limit and 0 <= src_box["y"] < bottom_limit:
+            handle.drag_to(target_col, target_position={"x": 24, "y": 24})
+        else:
+            # 窄屏跨列时源卡片与目标列可能不同时在可视区（Playwright drag_to 不触发边缘自动滚动）
+            card.evaluate(
+                """(src, dst) => {
+                    const dt = new DataTransfer();
+                    src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+                    dst.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+                    dst.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+                    src.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+                }""",
+                target_col.element_handle(),
+            )
+
     # 只靠拖动改变归属（没有“移到…”菜单）。
     expect(dialog.get_by_role("combobox")).to_have_count(0)
-    dialog.locator('[data-session="p-friend"]').drag_to(collect)
+    drag_card("p-friend", collect)
     expect(count("collect")).to_have_text("3")
     expect(count("archive_only")).to_have_text("0")
     expect(collect.get_by_text("示例朋友")).to_be_visible()
@@ -121,11 +146,11 @@ def check(browser, url, shots, viewport, tag):
     dialog.get_by_role("checkbox", name="示例课程群").click()
     dialog.get_by_role("checkbox", name="示例实验室群").click()
     expect(dialog.get_by_text("已选 2 个")).to_be_visible()
-    dialog.locator('[data-session="g-lab@chatroom"]').drag_to(archive)  # 拖动其中一个，所选一起移动
+    drag_card("g-lab@chatroom", archive)  # 拖动其中一个，所选一起移动
     expect(count("archive_only")).to_have_text("2")
     expect(count("collect")).to_have_text("1")
-    dialog.locator('[data-session="g-lab@chatroom"]').drag_to(collect)
-    dialog.locator('[data-session="g-course@chatroom"]').drag_to(collect)
+    drag_card("g-lab@chatroom", collect)
+    drag_card("g-course@chatroom", collect)
     expect(count("collect")).to_have_text("3")
     expect(count("archive_only")).to_have_text("0")
 
@@ -138,9 +163,9 @@ def check(browser, url, shots, viewport, tag):
     expect(suggestions.get_by_text("已接受")).to_be_visible()
     expect(exclude.get_by_text("示例外卖福利群")).to_be_visible()
     # 用户又把命中的会话挪进「采集并分析」：这条建议立刻不再推荐。
-    dialog.locator('[data-session="g-food@chatroom"]').drag_to(collect)
+    drag_card("g-food@chatroom", collect)
     expect(dialog.get_by_role("region", name="屏蔽关键词建议")).to_have_count(0)
-    dialog.locator('[data-session="g-food@chatroom"]').drag_to(exclude)
+    drag_card("g-food@chatroom", exclude)
     expect(dialog.get_by_role("region", name="屏蔽关键词建议").get_by_text("已接受")).to_be_visible()
 
     dialog.get_by_role("button", name="应用", exact=True).click()
@@ -158,7 +183,7 @@ def check(browser, url, shots, viewport, tag):
     assert actions() == ["scan", "identity", "confirm_identity", "classify", "apply"], scope_posts
 
     # 高级规则里仍能看到这些规则；撤销最近一次应用。
-    page.get_by_role("button", name="高级规则").click()
+    advanced.locator("summary").click()
     expect(page.get_by_role("button", name="管理规则（5）")).to_be_visible()
     undo = page.get_by_role("button", name="撤销最近一次应用")
     undo.click()
@@ -176,7 +201,9 @@ def main():
     if shots:
         shots.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        edge = Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft/Edge/Application/msedge.exe"
+        use_edge = not Path(playwright.chromium.executable_path).is_file() and edge.is_file()
+        browser = playwright.chromium.launch(executable_path=str(edge) if use_edge else None)
         try:
             for tag, viewport in (("desktop", {"width": 1440, "height": 960}), ("narrow", {"width": 390, "height": 844})):
                 with temp_directory() as scratch:

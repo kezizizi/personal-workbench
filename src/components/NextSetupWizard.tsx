@@ -3,10 +3,23 @@ import { Check, CheckCircle2, Plus, Search, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Setup } from "@/lib/model";
 import { aiSetupPayload, collectorInstallOutcome, detectedAssistantKeys, type ModelDraft, type RoutingRule } from "@/lib/setup";
-import { useToast } from "@/components/ui";
+import { useToast } from "@/components/next-ui";
 import { useAction } from "./shared";
-import { assistantOptions, initialAssistants, initialRules } from "./SetupControls";
-import { benefits, steps, wechatSchedules } from "./SetupWizard";
+import { assistantOptions, initialAssistants, initialRules } from "@/lib/setup";
+
+const steps = ["欢迎", "消息来源", "AI 与分工", "日程方式", "开始使用"];
+const benefits = [["收进微信与日常待办", "零散消息整理成结构化行动卡"], ["一键派给顺手的 AI", "按任务类别指定常用助手"],
+  ["定时产出每日简报", "汇总进度与截止提醒"]];
+function wechatSchedules(setup?: Setup): Record<string, { label: string; body: object }> {
+  const saved = setup?.wechat_schedule;
+  const hours = saved?.interval_hours || setup?.settings.interval_hours || 2;
+  const times = saved?.fixed_times?.length ? saved.fixed_times : setup?.settings.fixed_times?.length ? setup.settings.fixed_times : ["09:00", "21:00"];
+  return {
+    manual: { label: "仅手动触发", body: { schedule_mode: "manual" } },
+    interval: { label: `每 ${hours} 小时采集一次`, body: { schedule_mode: "interval", interval_hours: hours } },
+    fixed_times: { label: `每天 ${times.join("、")} 采集`, body: { schedule_mode: "fixed_times", fixed_times: times } },
+  };
+}
 import { InboxTag, NextField } from "./NextInboxParts";
 import { NextButton, NextCheckbox, NextDisabledReason, NextDisclosure, NextNotice, NextSelect } from "./next-ui";
 

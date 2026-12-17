@@ -16,11 +16,10 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from live_server import live_server, versions_script  # noqa: E402
+from live_server import live_server  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 AXE_PATH = ROOT / "node_modules" / "axe-core" / "axe.min.js"
-SETTINGS_NEXT = versions_script("legacy", settings="next")
 FEATURES = [
     "SETTINGS-01.01", "SETTINGS-01.02", "SETTINGS-02.01", "SETTINGS-02.02", "SETTINGS-02.03", "SETTINGS-03.01", "SETTINGS-03.02",
     "SETTINGS-03.03", "SETTINGS-04.01", "SETTINGS-04.02", "SETTINGS-04.03", "SETTINGS-04.04", "SETTINGS-05.01", "SETTINGS-05.02",
@@ -72,7 +71,6 @@ def run_suite():
         try:
             base = f"http://127.0.0.1:{port}"
             ctx = browser.new_context(viewport={"width": 1440, "height": 900})
-            ctx.add_init_script(SETTINGS_NEXT)
             page = ctx.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda err: errors.append(f"pageerror: {err}"))
@@ -117,20 +115,16 @@ def run_suite():
             expect(nav).to_be_visible()
             for group in ("消息与采集", "模型与助手", "我", "系统"):
                 expect(nav.get_by_text(group, exact=True)).to_be_visible()
-            expect(nav.get_by_role("link")).to_have_count(8)
+            expect(nav.get_by_role("link")).to_have_count(7)
             expect(nav.get_by_role("link", name="旧数据迁移")).to_have_count(0)
             expect(nav.get_by_role("link", name="消息来源")).to_have_attribute("aria-current", "page")
             for label, tab, heading in (("模型", "models", "模型"), ("助手", "assistants", "助手"), ("派单偏好", "preferences", "派单偏好"),
                                         ("身份档案", "identity", "身份档案"), ("时区与更新", "time", "时区与更新"),
-                                        ("界面版本", "interface", "界面版本"), ("诊断", "diagnostics", "诊断")):
+                                        ("诊断", "diagnostics", "诊断")):
                 nav.get_by_role("link", name=label, exact=True).click()
                 expect(page).to_have_url(f"{base}/#/settings/{tab}")
                 expect(page.get_by_role("heading", level=2, name=heading, exact=True).first).to_be_visible()
                 expect(nav.get_by_role("link", name=label, exact=True)).to_have_attribute("aria-current", "page")
-            # 界面版本标签页保留且可切回
-            page.goto(f"{base}/#/settings/interface", wait_until="networkidle")
-            group = page.get_by_role("radiogroup", name="设置界面版本")
-            expect(group.get_by_role("radio", name="新版")).to_have_attribute("aria-checked", "true")
 
             # 2. 消息来源：禁用写明原因、定点时间用 NextTimePicker、检测工具合并成一块、疑点 9
             page.goto(f"{base}/#/settings/messages", wait_until="networkidle")
@@ -368,7 +362,6 @@ def run_suite():
             page.unroute("**/api/dispatch-preferences", reject_update)
 
             late_ctx = browser.new_context(viewport={"width": 1440, "height": 900})
-            late_ctx.add_init_script(SETTINGS_NEXT)
             late = late_ctx.new_page()
 
             def late_setup(route):
@@ -401,7 +394,6 @@ def run_suite():
 
             # 11b. 命令面板快捷指令按设置当前标签显示（新版框架 + 新版设置页，需 publishSettingsTab）
             shell_ctx = browser.new_context(viewport={"width": 1440, "height": 900})
-            shell_ctx.add_init_script(versions_script("legacy", settings="next", shell="next"))
             shell_page = shell_ctx.new_page()
             shell_page.route("**/api/assistant-connections", handle_connections)
             shell_page.route("**/api/migration/legacy", lambda r: _json(r, state["migration"]))

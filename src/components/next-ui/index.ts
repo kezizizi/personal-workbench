@@ -6,6 +6,7 @@ export { NextSegmented, type NextSegmentOption, type NextSegmentedProps } from "
 export { NextDialog, type NextDialogProps } from "./NextDialog";
 export { NextMenu, type NextMenuItem, type NextMenuProps } from "./NextMenu";
 export { NextToast, useNextToast, type NextToastMessage } from "./NextToast";
+export { ToastProvider, useToast } from "./NextToastProvider";
 export { NextDisclosure, type NextDisclosureProps } from "./NextDisclosure";
 export { NextEmpty, type NextEmptyProps } from "./NextEmpty";
 export { NextDisabledReason, NextReason } from "./NextReason";

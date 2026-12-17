@@ -1,18 +1,37 @@
+import type { PreferenceScope } from "./apiTypes.ts";
+
 /** 新版设置页的纯逻辑：分组导航、旧数据迁移条件、迁移条目的可读化、24 小时制时间（与界面分离，便于单测）。 */
 
 export type SettingsTab = { id: string; label: string };
 export type SettingsGroup = { id: string; label: string; tabs: SettingsTab[] };
 
-/** 九个标签全部保留，只是按用户 2026-12-11 的决定分成四组。标签 id 与旧版、深链接一致。 */
+/** 八个标签按用户 2026-12-11 的决定分成四组（旧版及界面版本开关已于最终验收后移除）。 */
 export const SETTINGS_GROUPS: SettingsGroup[] = [
   { id: "messages-collect", label: "消息与采集", tabs: [{ id: "messages", label: "消息来源" }] },
   { id: "models-assistants", label: "模型与助手", tabs: [
     { id: "models", label: "模型" }, { id: "assistants", label: "助手" }, { id: "preferences", label: "派单偏好" }] },
   { id: "me", label: "我", tabs: [{ id: "identity", label: "身份档案" }] },
   { id: "system", label: "系统", tabs: [
-    { id: "time", label: "时区与更新" }, { id: "interface", label: "界面版本" },
+    { id: "time", label: "时区与更新" },
     { id: "legacy", label: "旧数据迁移" }, { id: "diagnostics", label: "诊断" }] },
 ];
+
+export const kindNames: Record<PreferenceScope["kind"], string> = {
+  global: "全局",
+  category: "分类",
+  task_type: "任务类型",
+  agent: "执行助手",
+};
+export const taskTypeOptions = ["工程实现", "文案与统筹", "检索与取证", "整理与批处理", "审校与第二意见"];
+export const scopeLabel = (scope: PreferenceScope) => kindNames[scope.kind] + (scope.value ? `·${scope.value}` : "");
+
+export const stageNames = {
+  prepare: "准备", discover: "发现会话", history: "读取历史", archive: "写入归档", attachments: "处理附件",
+  isolated: "隔离归档", binding: "绑定附件", watermark: "推进水位线", analysis: "分析提案", brief: "生成简报",
+};
+export const runStates: Record<string, string> = {
+  running: "运行中", stalled: "进展停滞", success: "成功", partial: "部分完成", failed: "失败", interrupted: "已中断", skipped: "跳过",
+};
 
 /** 「旧数据迁移」标签页与「前往旧数据迁移」按钮共用这一个条件（疑点 9）。 */
 export const legacyTabVisible = (googleCredentialPresent: boolean, hasMigration: boolean) => googleCredentialPresent || hasMigration;

@@ -9,8 +9,7 @@ import {
   OVERDUE_LOOKBACK_DAYS, categoryColors, entryColor, hiddenCount, isHiddenEntry, locateRange, overdueItems, pickOccurrence,
 } from "@/lib/nextCalendar";
 import { publishCalendarRange } from "@/lib/paletteContext";
-import type { CalendarPageProps } from "@/lib/pageRegistry";
-import { registerNextPage } from "@/lib/pageSwitch";
+import type { CalendarPageProps } from "@/lib/pageProps";
 import { cn } from "@/lib/utils";
 import { NextCalendarEntryDialog } from "./NextCalendarEntryDialog";
 import { NextEntry, NextMonthGrid, NextTimeGrid, TodoToggleContext } from "./NextCalendarGrid";
@@ -380,4 +379,4 @@ export function NextCalendarPage({ categories, cards, zone, revision, creating, 
   </TodoToggleContext.Provider>;
 }
 
-registerNextPage("calendar", NextCalendarPage);
+

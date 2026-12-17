@@ -13,7 +13,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 
 def _feature(page_or_locator, feature_id: str):
@@ -21,8 +21,7 @@ def _feature(page_or_locator, feature_id: str):
 
 
 def _choose_select(page, combobox, option_name: str) -> None:
-    combobox.click()
-    page.get_by_role("option", name=option_name, exact=True).click()
+    combobox.select_option(label=option_name)
 
 
 def _drag_into(page, source, target) -> None:
@@ -41,7 +40,7 @@ def _drag_into(page, source, target) -> None:
 
 
 def check(browser, url: str, work_dir: Path) -> None:
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
     errors: list[str] = []
     http_errors: list[str] = []
     page.on("pageerror", lambda err: errors.append(str(err)))
@@ -70,8 +69,8 @@ def check(browser, url: str, work_dir: Path) -> None:
     dialog.get_by_role("textbox", name="目标").fill("验证看板与详情契约")
     _feature(dialog, "BOARD-03.02").get_by_role("button", name="新建行动卡").click()
 
-    workspace = page.get_by_role("article", name="行动卡编排")
-    expect(workspace.get_by_role("heading", name="契约测试卡片")).to_be_visible()
+    workspace = _feature(page, "CARD-01.03")
+    expect(workspace.get_by_role("heading", level=1, name="契约测试卡片")).to_be_visible()
     card_id = page.url.split("#/card/")[1].split("?")[0]
 
     # Set workspace_dir via API for the dispatch journey later.
@@ -114,28 +113,31 @@ def check(browser, url: str, work_dir: Path) -> None:
     _feature(workspace, "CARD-01.02").click()
     expect(workspace.get_by_text("已保存", exact=True)).to_be_visible()
 
-    workspace.get_by_role("textbox", name="记录进展").fill("完成基本信息编辑")
-    _feature(workspace, "CARD-02.01").get_by_role("button", name="记录").click()
-    expect(workspace.get_by_text("进展已记录", exact=True)).to_be_visible()
+    progress_form = _feature(page, "CARD-02.01")
+    progress_form.get_by_role("textbox", name="快速记录进展").fill("完成基本信息编辑")
+    progress_form.get_by_role("button", name="记录").click()
+    expect(page.get_by_text("进展已记录", exact=True).first).to_be_visible()
 
     _feature(workspace, "CARD-04.01").click()
     step_box = workspace.get_by_role("textbox", name="步骤内容")
     expect(step_box).to_be_visible()
     step_box.fill("核对契约标记")
     step_box.blur()
-    expect(workspace.get_by_text("行动步骤")).to_be_visible()
+    expect(workspace.get_by_text("核对契约标记").first).to_be_visible()
 
     # 3. DISPATCH: 派单从填写到发出（假助手测试替身）
-    _feature(workspace, "CARD-05.01").get_by_role("tab", name="工作区").click()
+    _feature(workspace, "CARD-05.01").get_by_role("tab", name="派单").click()
     dispatch_panel = page.get_by_role("region", name="派单工作区")
     expect(dispatch_panel).to_be_visible()
 
     _feature(dispatch_panel, "DISPATCH-01.01").click()
     dispatch_panel.get_by_role("checkbox", name=re.compile(r"^Claude")).check()
+    _feature(dispatch_panel, "DISPATCH-01.01").click()
     dispatch_panel.get_by_role("textbox", name="补充交付要求").fill("请输出简短完成确认")
-    _feature(dispatch_panel, "DISPATCH-02.02").click()
+    _feature(dispatch_panel, "DISPATCH-03.01").click()
     prompt_box = dispatch_panel.get_by_role("textbox", name="派单提示词")
     expect(prompt_box).not_to_have_value("")
+    expect(_feature(dispatch_panel, "DISPATCH-02.02")).to_be_visible()
     _feature(dispatch_panel, "DISPATCH-03.01").click()
 
     timeline = page.get_by_role("region", name="Claude 运行时间线")
@@ -161,14 +163,14 @@ def check(browser, url: str, work_dir: Path) -> None:
     edit_dialog = page.get_by_role("dialog", name="编辑日程")
     expect(edit_dialog).to_be_visible()
     edit_dialog.get_by_role("textbox", name="名称").fill("契约测试待办-已完成")
-    edit_dialog.get_by_role("checkbox", name="已完成").check()
+    edit_dialog.get_by_role("button", name="已完成").click()
     edit_dialog.get_by_role("button", name="保存").click()
     expect(edit_dialog).to_have_count(0)
 
     updated_btn = page.get_by_role("button", name="契约测试待办-已完成").first
     expect(updated_btn).to_be_visible()
     updated_btn.click()
-    expect(page.get_by_role("dialog", name="编辑日程").get_by_role("checkbox", name="已完成")).to_be_checked()
+    expect(page.get_by_role("dialog", name="编辑日程").get_by_role("button", name="已完成")).to_have_attribute("aria-pressed", "true")
 
     assert not errors, f"Console/page errors: {errors}"
     assert not http_errors, f"HTTP errors: {http_errors}"

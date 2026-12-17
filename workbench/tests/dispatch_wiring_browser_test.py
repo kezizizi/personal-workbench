@@ -12,11 +12,11 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 
 def check(browser, url, work, shots):
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
     errors, http_errors, run_requests, legacy = [], [], [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
@@ -52,7 +52,7 @@ def check(browser, url, work, shots):
         return region
 
     def choose(region, *names):
-        region.get_by_text(re.compile(r"已选 \d+ 位助手|选择执行助手")).click()
+        region.get_by_role("button", name=re.compile(r"已选 \d+ 位助手|选择执行助手")).click()
         for name in names:
             region.get_by_role("checkbox", name=re.compile(f"^{name}")).check()
         page.keyboard.press("Escape")
@@ -66,9 +66,9 @@ def check(browser, url, work, shots):
 
     # 1. 单助手：经 /api/runs 发出，直接进入内置执行器的时间线，没有旧会话请求。
     region = panel()
-    expect(region.get_by_role("combobox", name="派单通道")).to_have_text("内置执行器")
+    expect(region.get_by_role("radiogroup", name="派单通道").get_by_role("radio", name="本机运行")).to_be_checked()
     choose(region, "Claude")
-    expect(region.get_by_role("combobox", name="主导助手")).to_have_count(0)  # 单助手没有主导
+    expect(region.get_by_role("button", name="设为主导")).to_have_count(0)  # 单助手没有主导
     dispatch(region)
     timeline = page.get_by_role("region", name="Claude 运行时间线")
     expect(timeline).to_be_visible()
@@ -79,17 +79,16 @@ def check(browser, url, work, shots):
     assert [run["role"] for run in runs] == ["solo"], runs
     shot("wiring-single.png")
 
-    # 2. 多助手：必须有主导（默认第一位，可改），发出的请求带 agents 与 lead_agent，时间线可见分工关系。
+    # 2. 多助手：必须有主导（需显式指定，可切换），发出的请求带 agents 与 lead_agent，时间线可见分工关系。
     region = panel()
     choose(region, "Claude", "Codex")
-    lead_pick = region.get_by_role("combobox", name="主导助手")
-    expect(lead_pick).to_have_text("Claude")  # 默认第一位
-    lead_pick.click()
-    page.get_by_role("option", name="Codex").click()
-    expect(lead_pick).to_have_text("Codex")
-    lead_pick.click()
-    page.get_by_role("option", name="Claude").click()
-    expect(lead_pick).to_have_text("Claude")
+    expect(region.get_by_text("多助手派单需先设一位主导助手")).to_be_visible()
+    codex_row = region.locator("li.next-dp-agent-row", has_text="Codex")
+    claude_row = region.locator("li.next-dp-agent-row", has_text="Claude")
+    codex_row.get_by_role("button", name="设为主导").click()
+    expect(codex_row.locator(".next-dp-lead-badge")).to_have_text("主导")
+    claude_row.get_by_role("button", name="设为主导").click()
+    expect(claude_row.locator(".next-dp-lead-badge")).to_have_text("主导")
     shot("wiring-lead-picker.png")
     dispatch(region, "[[lead]] 协调周报")
     expect(page.get_by_role("region", name="Claude 运行时间线")).to_be_visible()
@@ -104,7 +103,7 @@ def check(browser, url, work, shots):
     expect(events).to_contain_text("启动分工 · Codex")
     expect(events).to_contain_text("分工已完成 · Codex")
     sidebar = page.get_by_label("工作区列表")
-    expect(sidebar.get_by_role("button", name=re.compile("内置执行 · 主导"))).to_have_count(1)
+    expect(sidebar.get_by_role("button", name=re.compile("本机运行 · 主导"))).to_have_count(1)
     expect(sidebar.get_by_role("button", name=re.compile("Codex 分工"))).to_have_count(1)
     children = [run for run in api("api/runs")["runs"] if run["role"] == "assignment"]
     assert children and all(run["dispatch_id"] == lead["id"] and run["parent_run_id"] == lead["id"] for run in children), children
@@ -150,6 +149,7 @@ def check(browser, url, work, shots):
         subprocess.run([*git, *command], check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     api("api/projects/upsert", {"id": card["id"], "workspace_dir": str(repo)})
     region = panel()
+    region.locator("summary", has_text="更多设置").click()
     isolate = region.get_by_role("switch", name="隔离工作区")
     expect(isolate).not_to_be_checked()
     isolate.click()

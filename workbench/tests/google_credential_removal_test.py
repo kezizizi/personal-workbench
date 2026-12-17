@@ -47,7 +47,7 @@ class BackendTest(unittest.TestCase):
 
 def browser_check():
     from playwright.sync_api import expect, sync_playwright
-    from live_server import live_server, legacy_page
+    from live_server import live_server
 
     def seed(data_dir):
         import onboarding
@@ -62,10 +62,10 @@ def browser_check():
         edge = Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft/Edge/Application/msedge.exe"
         use_edge = not Path(playwright.chromium.executable_path).is_file() and edge.is_file()
         browser = playwright.chromium.launch(executable_path=str(edge) if use_edge else None)
-        page = legacy_page(browser)
+        page = browser.new_page()
         page.set_default_timeout(10000)
         page.goto(f"http://127.0.0.1:{port}/#/settings/legacy", wait_until="networkidle")
-        page.get_by_role("tab", name="旧数据迁移").click()
+        page.get_by_role("navigation", name="设置分组").get_by_role("link", name="旧数据迁移").click()
         region = page.get_by_role("region", name="已保存的 Google 授权")
         expect(region).to_be_visible()
         expect(page.get_by_text(SECRET)).to_have_count(0)

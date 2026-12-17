@@ -4,9 +4,9 @@ import type {
 } from "@/lib/apiTypes";
 import type { WechatRule } from "@/lib/model";
 import { toolLabel } from "@/lib/nextInbox";
-import { backfillStages, scopeChoices } from "./InboxQueue";
-import { kindNames, scopeLabel, taskTypeOptions } from "./DispatchPreferences";
-import { identityTooLong } from "./IdentityProfile";
+import { backfillStages, scopeChoices } from "@/lib/nextInbox";
+import { kindNames, scopeLabel, taskTypeOptions } from "@/lib/nextSettings";
+import { identityTooLong } from "@/lib/model";
 import { InboxTag, NextField } from "./NextInboxParts";
 import { NextButton, NextCheckbox, NextNotice, NextReason, NextSelect } from "./next-ui";
 

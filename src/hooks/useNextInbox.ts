@@ -5,7 +5,7 @@ import type {
 } from "@/lib/apiTypes";
 import { api } from "@/lib/api";
 import { publishInboxSelection } from "@/lib/paletteContext";
-import { initialDraft, landingOf, openStatuses, type Draft } from "@/components/InboxQueue";
+import { initialDraft, landingOf, openStatuses, type Draft } from "@/lib/nextInbox";
 import { useAction } from "@/components/shared";
 import type { Overview } from "@/lib/model";
 

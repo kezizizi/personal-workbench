@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { ToastProvider } from "@/components/ui";
+import { ToastProvider } from "@/components/next-ui";
 import "./index.css";
 
 // 组件目录页（仅前端路由，不进导航）：#/__next-ui

@@ -17,10 +17,9 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from live_server import live_server, versions_script  # noqa: E402
+from live_server import live_server  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSIONS = versions_script("next", settings="legacy")
 LONG_BACKGROUND = "背景很长很长的一段说明。" * 80
 LONG_DIR_NAME = "非常非常长的执行目录名称" * 6
 
@@ -77,8 +76,7 @@ def run_suite():
         try:
             url = f"http://127.0.0.1:{port}/"
             ctx = browser.new_context(viewport={"width": 1440, "height": 900}, timezone_id="Asia/Shanghai")
-            ctx.add_init_script("if (!sessionStorage.getItem('seeded')) { localStorage.clear(); sessionStorage.setItem('seeded', '1'); "
-                                + VERSIONS + " }")
+            ctx.add_init_script("if (!sessionStorage.getItem('seeded')) { localStorage.clear(); sessionStorage.setItem('seeded', '1'); }")
             page = ctx.new_page()
             page.clock.set_fixed_time(datetime(2031, 5, 8, 3, 15, tzinfo=timezone.utc))
             errors, http_errors = [], []

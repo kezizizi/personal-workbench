@@ -12,11 +12,11 @@ import sys
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 
 def check(browser, url, shots):
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
     page.clock.set_fixed_time(datetime(2031, 5, 8, 3, 15, tzinfo=timezone.utc))
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -63,14 +63,14 @@ def check(browser, url, shots):
     assert api("api/store/calendar-entries")["items"] == []
 
     page.get_by_role("link", name=re.compile("^收件箱")).click()
-    queue = page.get_by_role("region", name="候选卡")
+    queue = page.get_by_role("region", name="待我处理")
     expect(queue.get_by_role("button", name="候选卡 8")).to_be_visible()
     if shots:
         page.screenshot(path=shots / "inbox-desktop.png", full_page=True)
 
     # 1. 建为日程：预选「建为日程」并写明理由，取消勾选一个附件后一步确认
     meeting = queue.get_by_role("article", name="周五组会")
-    expect(meeting.get_by_role("combobox", name="落地方式")).to_contain_text("建为日程")
+    expect(meeting.get_by_role("combobox", name="落地方式")).to_have_value("entry")
     expect(meeting).to_contain_text("建议：有明确开始与结束时间")
     meeting.get_by_role("checkbox", name="draft.docx（随确认挂上）").click()
     meeting.get_by_role("button", name="确认：建为日程").click()
@@ -84,7 +84,7 @@ def check(browser, url, shots):
 
     # 2. 建为无截止日期的待办：附件随日程挂上
     project = queue.get_by_role("article", name="整理申报材料")
-    expect(project.get_by_role("combobox", name="落地方式")).to_contain_text("建为日程")
+    expect(project.get_by_role("combobox", name="落地方式")).to_have_value("entry")
     project.get_by_role("button", name="确认：建为日程").click()
     expect(queue.get_by_role("article", name="整理申报材料")).to_have_count(0)
     created = next(item for item in api("api/store/calendar-entries")["items"] if item["title"] == "整理申报材料")
@@ -93,8 +93,8 @@ def check(browser, url, shots):
 
     # 3. 追加到某张卡：标题与已有卡同名，预选追加并显示理由
     progress = queue.get_by_role("article", name="论文初稿")
-    expect(progress.get_by_role("combobox", name="落地方式")).to_contain_text("追加到某张卡")
-    expect(progress.get_by_role("combobox", name="目标行动卡")).to_contain_text("论文初稿")
+    expect(progress.get_by_role("combobox", name="落地方式")).to_have_value("append")
+    expect(progress.get_by_role("combobox", name="目标行动卡")).to_have_value(card["id"])
     expect(progress).to_contain_text("建议：标题与已有行动卡《论文初稿》相近")
     progress.get_by_role("button", name="确认：追加到某张卡").click()
     expect(queue.get_by_role("article", name="论文初稿")).to_have_count(0)
@@ -104,10 +104,8 @@ def check(browser, url, shots):
     opinion = queue.get_by_role("article", name="导师口头意见")
     expect(opinion.get_by_role("button", name="确认")).to_be_disabled()
     expect(opinion).to_contain_text("没有找到对应的行动卡")
-    opinion.get_by_role("combobox", name="落地方式").click()
-    page.get_by_role("option", name="追加到某张卡").click()
-    opinion.get_by_role("combobox", name="目标行动卡").click()
-    page.get_by_role("option", name="论文初稿").click()
+    opinion.get_by_role("combobox", name="落地方式").select_option(label="追加到某张卡")
+    opinion.get_by_role("combobox", name="目标行动卡").select_option(label="论文初稿")
     opinion.get_by_role("button", name="确认：追加到某张卡").click()
     expect(queue.get_by_role("article", name="导师口头意见")).to_have_count(0)
     context = api(f"api/store/cards?id={card['id']}")["item"]
@@ -147,14 +145,14 @@ def check(browser, url, shots):
     expect(queue.get_by_role("article", name="周五组会")).to_contain_text("已建为日程")
     ignored.get_by_role("button", name="恢复待处理").click()
     expect(queue.get_by_role("article", name="批量待办3")).to_have_count(0)
-    queue.get_by_role("tab", name="待处理").click()
+    queue.get_by_role("tab", name=re.compile("^待处理")).click()
     expect(queue.get_by_role("article", name="批量待办3")).to_be_visible()
     expect(queue.get_by_role("article", name="缺开始时间的活动")).to_be_visible()
 
     # 6. 窄屏不横向溢出
     page.set_viewport_size({"width": 390, "height": 844})
     page.reload()
-    expect(page.get_by_role("region", name="候选卡").get_by_role("article", name="批量待办3")).to_be_visible()
+    expect(page.get_by_role("region", name="待我处理").get_by_role("article", name="批量待办3")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if shots:
         page.screenshot(path=shots / "inbox-narrow.png", full_page=True)
@@ -167,6 +165,7 @@ def check(browser, url, shots):
     review.get_by_role("button", name="保留仅归档").click()
     expect(review).to_have_count(0)
     expect(page.get_by_role("region", name="新会话补分析")).to_have_count(0)
+    queue.get_by_role("article", name="示例新会话二").get_by_role("checkbox", name="示例新会话二").click()
     queue.get_by_role("checkbox", name="全选新会话").click()
     expect(queue).to_contain_text("已选 2 个会话")
     if shots:
@@ -184,7 +183,7 @@ def check(browser, url, shots):
     if shots:
         page.screenshot(path=shots / "inbox-backfill-desktop.png", full_page=True)
     page.reload()
-    expect(queue.get_by_role("button", name="新会话 0")).to_be_visible()
+    expect(queue.get_by_role("button", name=re.compile("^新会话"))).to_have_count(0)
     expect(page.get_by_role("region", name="新会话补分析")).to_contain_text("已保存的 3 条消息等待补分析")
 
     assert not errors, errors

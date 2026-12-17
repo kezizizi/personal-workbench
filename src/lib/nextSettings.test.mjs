@@ -14,13 +14,13 @@ import {
   settingsTabs,
 } from "./nextSettings.ts";
 
-test("groups keep the nine tabs under the four decided groups", () => {
+test("groups keep the eight tabs under the four decided groups", () => {
   assert.deepEqual(SETTINGS_GROUPS.map(group => group.label), ["消息与采集", "模型与助手", "我", "系统"]);
   assert.deepEqual(SETTINGS_GROUPS[0].tabs.map(tab => tab.id), ["messages"]);
   assert.deepEqual(SETTINGS_GROUPS[1].tabs.map(tab => tab.id), ["models", "assistants", "preferences"]);
   assert.deepEqual(SETTINGS_GROUPS[2].tabs.map(tab => tab.id), ["identity"]);
-  assert.deepEqual(SETTINGS_GROUPS[3].tabs.map(tab => tab.id), ["time", "interface", "legacy", "diagnostics"]);
-  assert.equal(settingsTabs().length, 9);
+  assert.deepEqual(SETTINGS_GROUPS[3].tabs.map(tab => tab.id), ["time", "legacy", "diagnostics"]);
+  assert.equal(settingsTabs().length, 8);
   assert.equal(groupOfTab("assistants"), "models-assistants");
 });
 

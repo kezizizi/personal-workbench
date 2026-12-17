@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -24,7 +24,7 @@ def check(browser, url, port, data_dir, work, shots):
     import dispatch_grants
     import workbench_tool_client as client
 
-    page = legacy_page(browser, viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, timezone_id="Asia/Shanghai")
     errors, http_errors = [], []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
@@ -66,12 +66,12 @@ def check(browser, url, port, data_dir, work, shots):
     expect(board).to_contain_text(return_me["summary"])
     if shots:
         page.screenshot(path=shots / "copilot-pending.png")
-    first = board.locator("div.rounded-md").filter(has_text=confirm_me["summary"]).last
+    first = board.locator("div.nov-sub").filter(has_text=confirm_me["summary"]).last
     first.get_by_role("button", name="确认", exact=True).click()
     expect(board.get_by_text("待核验进展（1）")).to_be_visible()
     after = api(f"api/store/cards?id={card['id']}")["item"]
     assert any("第一章写完" in line for line in after["progress"]), after["progress"]
-    second = board.locator("div.rounded-md").filter(has_text=return_me["summary"]).last
+    second = board.locator("div.nov-sub").filter(has_text=return_me["summary"]).last
     second.get_by_role("textbox", name="退回原因").fill("还没有跑过测试，请补证据")
     second.get_by_role("button", name="退回", exact=True).click()
     expect(board.get_by_text("这次派单没有待核验的进展。")).to_be_visible()

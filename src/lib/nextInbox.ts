@@ -1,5 +1,6 @@
 /** 新版收件箱的纯函数：大白话文案、采集进度与时间格式。无副作用，由 nextInbox.test.mjs 覆盖。 */
 
+import type { CandidateItem, Landing, LandingAction } from "./apiTypes.ts";
 import { scheduleDateTime } from "./model.ts";
 
 export const COLLECT_STAGE_ORDER = [
@@ -156,4 +157,31 @@ export function mergeCollectRows<R extends MergeableRun, L extends MergeableLog>
   }
   for (const run of runs) if (!taken.has(run.run_id)) rows.push({ key: run.run_id, time: runTime(run), run });
   return rows.sort((a, b) => (Number.isFinite(b.time) ? b.time : -Infinity) - (Number.isFinite(a.time) ? a.time : -Infinity));
+}
+
+export const landingNames: Record<LandingAction, string> = { entry: "建为日程", append: "追加到某张卡" };
+export const resultNames: Record<LandingAction, string> = { entry: "已建为日程", append: "已追加到行动卡" };
+export const openStatuses = ["pending", "in_progress", "blocked", "needs_verification"];
+export const backfillStages: Record<string, string> = {
+  preparing: "准备请求", sending: "已发送，等待模型", thinking: "模型正在思考", writing: "模型正在作答", reviewing: "核对原文证据",
+};
+export const scopeChoices = [["archive_only", "保留仅归档"], ["collect", "采集并分析"], ["exclude", "今后不采集"]] as const;
+
+export type Draft = { action: LandingAction | ""; cardId: string; fields: Record<string, string>; progress?: string; sourceText?: string; dropped: string[] };
+
+export function initialDraft(item: CandidateItem): Draft {
+  const suggestion = item.suggestion;
+  return { action: suggestion?.action || "", cardId: suggestion?.card_id || "", fields: {}, dropped: [] };
+}
+
+export function landingOf(item: CandidateItem, draft: Draft): Landing | undefined {
+  if (!draft.action) return undefined;
+  const landing: Landing = { action: draft.action };
+  if (Object.keys(draft.fields).length) landing.fields = draft.fields;
+  if (draft.action === "append") {
+    landing.card_id = draft.cardId;
+    if (draft.progress !== undefined) landing.progress = draft.progress;
+  }
+  if (draft.dropped.length) landing.attachments = item.candidate.attachments.filter(path => !draft.dropped.includes(path));
+  return landing;
 }

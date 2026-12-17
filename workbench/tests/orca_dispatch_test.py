@@ -21,7 +21,6 @@ sys.path.insert(0, str(ROOT / "workbench"))
 os.environ.setdefault("WORKBENCH_MODE", "test")
 
 from workspace_temp import temp_directory
-from live_server import legacy_page
 from split_patch import patch_server
 import store_fixtures
 import dispatch_adapters as dispatch
@@ -126,9 +125,11 @@ class OrcaDispatchTests(unittest.TestCase):
         dispatch_id, token = launch["dispatch_id"], self.launch_token()
         self.assertEqual(dispatch.end_orca_dispatch("OTHER", dispatch_id)[0], 404)
         with self.service() as port, sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
+            edge = Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft/Edge/Application/msedge.exe"
+            use_edge = not Path(playwright.chromium.executable_path).is_file() and edge.is_file()
+            browser = playwright.chromium.launch(headless=True, executable_path=str(edge) if use_edge else None)
             try:
-                page = legacy_page(browser)
+                page = browser.new_page()
                 page.goto(f"http://127.0.0.1:{port}/#/card/TEST?dispatch")
                 page.get_by_role("button", name="派单历史").click()
                 page.get_by_role("button", name="查看派单日志").click()
@@ -136,7 +137,7 @@ class OrcaDispatchTests(unittest.TestCase):
                 expect(end).to_be_enabled()
                 end.click()
                 expect(end).to_have_count(0)
-                expect(page.get_by_role("region", name="派单历史")).to_contain_text("已关闭")
+                expect(page.get_by_role("region", name="派单工作区").locator(".next-dp-history-box")).to_contain_text("已关闭")
             finally:
                 browser.close()
         self.assertEqual(dispatch.end_orca_dispatch("TEST", dispatch_id), (200, {"ok": True, "state": "closed"}))

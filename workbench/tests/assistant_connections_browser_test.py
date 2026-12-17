@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-from live_server import live_server, legacy_page
+from live_server import live_server
 from workspace_temp import temp_directory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -38,12 +38,12 @@ def run(playwright, name, size, shots):
                 edge = Path(os.environ.get("ProgramFiles(x86)", "")) / "Microsoft/Edge/Application/msedge.exe"
                 use_edge = not Path(playwright.chromium.executable_path).is_file() and edge.is_file()
                 browser = playwright.chromium.launch(executable_path=str(edge) if use_edge else None)
-                page = legacy_page(browser, viewport={"width": size[0], "height": size[1]})
+                page = browser.new_page(viewport={"width": size[0], "height": size[1]})
                 problems = []
                 page.on("pageerror", lambda error: problems.append(str(error)))
                 page.on("console", lambda message: message.type == "error" and problems.append(message.text))
                 page.goto(f"http://127.0.0.1:{port}/#/settings/assistants")
-                panel = page.get_by_role("tabpanel")
+                panel = page.get_by_role("region", name="助手", exact=True)
                 expect(panel).to_be_visible()
                 codex = panel.get_by_role("article", name="Codex")
                 claude = panel.get_by_role("article", name="Claude")
@@ -77,7 +77,8 @@ def run(playwright, name, size, shots):
                 expect(codex.get_by_text("发现旧版遗留条目")).to_have_count(0)
                 assert "personal-workbench" not in (home / ".codex" / "config.toml").read_text(encoding="utf-8")
 
-                codex.get_by_role("button", name="撤销令牌").click()  # revoking needs no file edit, so no confirmation
+                codex.get_by_role("button", name="撤销令牌").click()
+                codex.get_by_role("button", name="确认撤销").click()
                 expect(codex.get_by_text("已于")).to_be_visible()
                 expect(codex.get_by_text("需要更新")).to_be_visible()
                 codex.get_by_role("button", name="更新").click()
