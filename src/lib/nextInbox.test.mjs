@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   collectionResultLine, currentStageSentence, mergeCollectRows, failureSentence, formatMoment, friendlyWechatError, lastRunLine, overallPercent,
-  sourceLabel, stalledHint, toolLabel, visibleTypes, confirmButtonLabel, confirmReceipt, draftHasEdits, parseStoredDrafts, pruneDrafts,
+  sourceLabel, stalledHint, toolLabel, visibleTypes, confirmButtonLabel, confirmReceipt, draftHasEdits, parseStoredDrafts, pruneDrafts, reconcileDrafts,
 } from "./nextInbox.ts";
 
 const run = (patch = {}) => ({ state: "running", stage: "history", elapsed_seconds: 12, stages: [], ...patch });
@@ -116,10 +116,12 @@ test("确认后的回执写明去向并带链接", () => {
   assert.deepEqual(confirmReceipt([ok("c1", "entry", "e1"), ok("c2", "append", "p1")], { titleOf: () => "", cardNameOf: () => undefined }),
     { text: "已确认 2 项", link: { kind: "handled" } });
   const failed = confirmReceipt([ok("c1", "entry", "e1"), { id: "c2", ok: false, error: "已被处理" }], { titleOf: () => "", cardNameOf: () => undefined });
-  assert.equal(failed.text, "已确认 1 项，1 项未处理，原因见各条目");
+  assert.equal(failed.text, "已确认 1 项，1 项未处理");
   assert.deepEqual(failed.link, { kind: "handled" });
   assert.deepEqual(confirmReceipt([{ id: "c1", ok: false, error: "x" }], { titleOf: () => "", cardNameOf: () => undefined }),
-    { text: "已确认 0 项，1 项未处理，原因见各条目" });
+    { text: "1 项未处理：x" });
+  assert.equal(confirmReceipt([{ id: "c1", ok: false }, { id: "c2", ok: false }], { titleOf: () => "", cardNameOf: () => undefined }).text,
+    "2 项未处理，原因见各条目");
 });
 
 test("候选编辑草稿：只有改过字段才算有改动，存取时丢弃坏数据与已不在待处理里的条目", () => {
@@ -133,4 +135,18 @@ test("候选编辑草稿：只有改过字段才算有改动，存取时丢弃�
     { c1: { action: "entry", cardId: "", fields: { title: "改" }, dropped: [] } });
   const drafts = { c1: blankDraft({ fields: { title: "a" } }), c2: blankDraft({ fields: { title: "b" } }), c3: blankDraft() };
   assert.deepEqual(Object.keys(pruneDrafts(drafts, ["c2"])), ["c2"]);
+});
+
+test("草稿带候选版本：版本变了整份丢弃，目标卡没了只丢目标卡", () => {
+  const drafts = {
+    a: blankDraft({ revision: 1, fields: { title: "改" } }),
+    b: blankDraft({ revision: 2, action: "append", cardId: "gone", progress: "补充" }),
+    c: blankDraft({ fields: { title: "旧草稿无版本" } }),
+  };
+  const result = reconcileDrafts(drafts, [{ id: "a", revision: 2 }, { id: "b", revision: 2 }, { id: "c", revision: 5 }], ["p1"]);
+  assert.deepEqual(Object.keys(result.drafts).sort(), ["b", "c"]);
+  assert.deepEqual(result.stale, ["a"]);
+  assert.equal(result.drafts.b.cardId, "");
+  assert.equal(result.drafts.b.progress, "补充");
+  assert.equal(parseStoredDrafts(JSON.stringify({ a: { revision: 3, action: "", cardId: "", fields: {}, dropped: [] } })).a.revision, 3);
 });

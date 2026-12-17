@@ -47,7 +47,7 @@ export function NextInboxPage({ overview, setup, candidateMessage, refresh, open
       default: {
         const candidate = item as CandidateItem;
         return <NextCandidate item={candidate} draft={inbox.draftOf(candidate)} cards={inbox.cards} categories={inbox.categories} timeZone={timeZone}
-          busy={busy} error={error} editing={editing === candidate.id} selected={selected.includes(candidate.id)} ignoreReason={ignoreReasons[candidate.id] || ""}
+          busy={busy} error={error} editing={editing === candidate.id} stale={inbox.staleDrafts.includes(candidate.id)} selected={selected.includes(candidate.id)} ignoreReason={ignoreReasons[candidate.id] || ""}
           toggleSelected={checked => inbox.setSelection(candidate.id, checked)} toggleEditing={() => setEditing(current => current === candidate.id ? "" : candidate.id)}
           change={patch => inbox.change(candidate, patch)} setField={(key, value) => inbox.setField(candidate, key, value)}
           setIgnoreReason={value => setIgnoreReasons(current => ({ ...current, [candidate.id]: value }))}

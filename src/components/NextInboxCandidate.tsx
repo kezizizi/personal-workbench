@@ -12,10 +12,10 @@ import { NextButton, NextCheckbox, NextDisclosure, NextNotice, NextReason, NextS
 const stepStateNames: Record<string, string> = { todo: "待办", in_progress: "进行中", done: "完成" };
 
 /** 候选卡：默认只露标题、时间、落地方式和主按钮；来源消息、附件、忽略原因收进「更多」，原文放进「编辑」。 */
-export function NextCandidate({ item, draft, cards, categories, timeZone, busy, error, editing, selected, ignoreReason,
+export function NextCandidate({ item, draft, cards, categories, timeZone, busy, error, editing, stale, selected, ignoreReason,
   toggleSelected, toggleEditing, change, setField, setIgnoreReason, confirm, ignore, restore, openCard, openEntry }: {
   item: CandidateItem; draft: Draft; cards: Overview["projects"]; categories: Overview["categories"]; timeZone?: string;
-  busy: boolean; error?: string; editing: boolean; selected: boolean; ignoreReason: string;
+  busy: boolean; error?: string; editing: boolean; stale: boolean; selected: boolean; ignoreReason: string;
   toggleSelected: (checked: boolean) => void; toggleEditing: () => void;
   change: (patch: Partial<Draft>) => void; setField: (key: string, value: string) => void; setIgnoreReason: (value: string) => void;
   confirm: () => void; ignore: () => void; restore: () => void; openCard: (id: string, options?: CardOpenOptions) => void; openEntry: (id: string) => void;
@@ -75,6 +75,7 @@ export function NextCandidate({ item, draft, cards, categories, timeZone, busy, 
         已有相似日程：{suggestion.similar_entries.map(entry => `${entry.title} ${formatMoment(entry.when, timeZone)}`).join("、")}
       </p>}
     </div>}
+    {pending && stale && !draftHasEdits(draft) && <p className="next-inbox-meta">这条已有更新，之前未确认的修改已丢弃。</p>}
     {pending && !editing && draftHasEdits(draft) && <p className="next-inbox-meta">已保留你对这条的修改，确认后才生效。</p>}
     {pending && editing && <fieldset disabled={busy} className="next-inbox-edit" aria-label="编辑候选内容">
       {draft.action === "append" ? <NextField label="追加的进展" className="next-inbox-wide">

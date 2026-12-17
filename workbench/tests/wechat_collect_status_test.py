@@ -403,7 +403,7 @@ class CollectionStatusTests(unittest.TestCase):
             self.assertFalse((self.inbox / "_watermark.json").exists())
             self.assert_process_exits(int(child_pid.read_text()))
             # A finished job can no longer be cancelled, and the collection lock is free again.
-            self.assertEqual(send(server.WorkbenchHandler.handle_wechat_collect_cancel, {"job_id": job["job_id"]})[0], 404)
+            self.assertEqual(send(server.WorkbenchHandler.handle_wechat_collect_cancel, {"job_id": job["job_id"]})[0], 409)
             self.assertTrue(runtime._COLLECT_LOCK.acquire(blocking=False))
             runtime._COLLECT_LOCK.release()
 

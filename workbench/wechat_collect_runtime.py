@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from collect_deadline import (
-    CANCEL_DETAIL, CANCEL_ERROR_CODE, CollectionCancelled, CollectionTimeout, TIMEOUT_DETAIL, TIMEOUT_ERROR_CODE, cancel_event, checkpoint, deadline,
+    CANCEL_DETAIL, CANCEL_ERROR_CODE, EXIT_CANCELLED, EXIT_TIMEOUT, CollectionCancelled, CollectionTimeout, TIMEOUT_DETAIL, TIMEOUT_ERROR_CODE, cancel_event, checkpoint, deadline,
 )
 from config import DATA_DIR, RUNTIME_DIR, WECHAT_DIR
 from config import _expand_path, resolve_wechat_child
@@ -221,9 +221,9 @@ def run_collection(trigger, config_path, inbox, preferences, collect, *,
                 on_result(result)
         return result
     except CollectionCancelled:
-        return CollectionResult(130, error=CANCEL_DETAIL)
+        return CollectionResult(EXIT_CANCELLED, error=CANCEL_DETAIL)
     except CollectionTimeout:
-        return CollectionResult(124, error=TIMEOUT_DETAIL)
+        return CollectionResult(EXIT_TIMEOUT, error=TIMEOUT_DETAIL)
     finally:
         _COLLECT_LOCK.release()
 

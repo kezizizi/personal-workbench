@@ -144,8 +144,11 @@ class WechatRoutes:
         """Stop this round of collection: the collector and its child processes unwind, the watermark stays put."""
         job_id = body.get("job_id")
         row = wechat_jobs.status(job_id) if isinstance(job_id, str) else None
-        if row is None or row["kind"] != "collect" or row["state"] != "running":
-            self.send_json(404, {"error": "没有正在进行的采集。"})
+        if row is None or row["kind"] != "collect":
+            self.send_json(404, {"error": "找不到这个采集任务，可能已过期。"})
+            return
+        if row["state"] != "running":
+            self.send_json(409, {"error": "这轮采集已经结束，无法取消。"})
             return
         active = next((run for run in collect_runtime.status(1)["active_runs"] if run["run_id"] == job_id), None)
         if active and active["stage"] in _PAST_CANCEL_STAGES:

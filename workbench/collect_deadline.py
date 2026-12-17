@@ -13,6 +13,9 @@ TIMEOUT_ERROR_CODE = "wechat_collect_timeout"
 TIMEOUT_DETAIL = "微信采集超过 30 分钟执行期限，本轮采集已中止。"
 
 
+# 采集的两个非正常终止退出码，Python 端只在这里定义。
+EXIT_TIMEOUT = 124
+EXIT_CANCELLED = 130
 CANCEL_ERROR_CODE = "wechat_collect_cancelled"
 CANCEL_DETAIL = "已取消采集，本轮没有推进采集进度。"
 # 手动采集任务的取消信号；只在采集任务线程里设置，其他调用方为 None，行为不变。

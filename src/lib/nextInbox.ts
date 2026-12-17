@@ -174,7 +174,7 @@ export const backfillStages: Record<string, string> = {
 };
 export const scopeChoices = [["archive_only", "保留仅归档"], ["collect", "采集并分析"], ["exclude", "今后不采集"]] as const;
 
-export type Draft = { action: LandingAction | ""; cardId: string; fields: Record<string, string>; progress?: string; sourceText?: string; dropped: string[] };
+export type Draft = { revision?: number; action: LandingAction | ""; cardId: string; fields: Record<string, string>; progress?: string; sourceText?: string; dropped: string[] };
 
 export function initialDraft(item: CandidateItem): Draft {
   const suggestion = item.suggestion;
@@ -205,6 +205,12 @@ export function confirmButtonLabel(draft: Draft, cardName?: string): string {
 
 export type ReceiptLink = { kind: "entry" | "card"; id: string } | { kind: "handled" };
 
+/** 全部失败时只报失败：只有一项就带原因，多项请看各条目。 */
+export function batchFailureLine(results: InboxResult[]): string {
+  const failed = results.filter(result => !result.ok);
+  return failed.length === 1 && failed[0].error ? `1 项未处理：${failed[0].error}` : `${failed.length} 项未处理，原因见各条目`;
+}
+
 /** 确认后的回执：只确认了一项时写明去向并给「查看」；批量时写数量并指向「已处理」。 */
 export function confirmReceipt(results: InboxResult[], lookup: { titleOf: (id: string) => string; cardNameOf: (id: string) => string | undefined }): { text: string; link?: ReceiptLink } {
   const done = results.filter(result => result.ok);
@@ -218,12 +224,26 @@ export function confirmReceipt(results: InboxResult[], lookup: { titleOf: (id: s
     const name = lookup.cardNameOf(single.id);
     return { text: name ? `已追加到「${name}」` : "已追加到行动卡", link: { kind: "card", id: single.id } };
   }
-  const text = `已确认 ${done.length} 项${failed ? `，${failed} 项未处理，原因见各条目` : ""}`;
-  return done.length ? { text, link: { kind: "handled" } } : { text };
+  if (!done.length) return { text: batchFailureLine(results) };
+  return { text: `已确认 ${done.length} 项${failed ? `，${failed} 项未处理` : ""}`, link: { kind: "handled" } };
 }
 
 /** 候选的编辑草稿里有没有用户改过的内容（落地方式和目标卡是建议值，不算）。 */
 export const draftHasEdits = (draft: Draft) => Object.keys(draft.fields).length > 0 || draft.progress !== undefined || draft.dropped.length > 0;
+
+/** 读到最新候选后核对草稿：版本对不上的整份丢弃（并记下是哪些），目标卡已不存在的只丢目标卡。 */
+export function reconcileDrafts(drafts: Record<string, Draft>, candidates: { id: string; revision: number }[], cardIds: string[]):
+  { drafts: Record<string, Draft>; stale: string[] } {
+  const next: Record<string, Draft> = { ...drafts };
+  const stale: string[] = [];
+  for (const { id, revision } of candidates) {
+    const draft = next[id];
+    if (!draft) continue;
+    if (draft.revision !== undefined && draft.revision !== revision) { delete next[id]; stale.push(id); continue; }
+    if (draft.cardId && !cardIds.includes(draft.cardId)) next[id] = { ...draft, cardId: "" };
+  }
+  return { drafts: next, stale };
+}
 
 /** 本机草稿只留还在待处理里的条目。 */
 export const pruneDrafts = (drafts: Record<string, Draft>, keep: string[]) =>
@@ -245,7 +265,8 @@ export function parseStoredDrafts(raw: string | null): Record<string, Draft> {
     const validFields = !!fields && typeof fields === "object" && !Array.isArray(fields) && Object.values(fields).every(value => typeof value === "string");
     if (!(draft.action === "" || draft.action === "entry" || draft.action === "append") || typeof draft.cardId !== "string" || !validFields || !isStringList(draft.dropped)) continue;
     if (draft.progress !== undefined && typeof draft.progress !== "string") continue;
-    drafts[id] = { action: draft.action, cardId: draft.cardId, fields: fields as Record<string, string>, dropped: draft.dropped,
+    if (draft.revision !== undefined && typeof draft.revision !== "number") continue;
+    drafts[id] = { ...(draft.revision !== undefined ? { revision: draft.revision } : {}), action: draft.action, cardId: draft.cardId, fields: fields as Record<string, string>, dropped: draft.dropped,
       ...(draft.progress !== undefined ? { progress: draft.progress } : {}) };
   }
   return drafts;

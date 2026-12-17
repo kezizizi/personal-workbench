@@ -76,6 +76,7 @@ function CollectRowView({ row, detail, busy, analyzing, openingPath, previewingP
       <InboxTag tone={tone}>{run ? runStateName(run) : "已归档"}</InboxTag>
     </div>
     {meta && <p className="next-inbox-meta">{meta}</p>}
+    {run && isCancelledRun(run) && <p className="next-inbox-meta">已取消，采集进度未前移{log ? "；已读到的消息仍保存在本机归档" : ""}。</p>}
     {bad && run && !hideReason && <p className="next-inbox-meta">{failureSentence(run)}</p>}
     {log && <div className="next-inbox-actions">
       <NextButton size="sm" variant="ghost" disabled={busy} onClick={() => open(log.md_path)}>{openingPath === log.md_path ? "读取中…" : "查看分析结果"}</NextButton>
