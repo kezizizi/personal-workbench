@@ -49,9 +49,9 @@
 
 - 组件：`src/components/NextCalendar.tsx`、`src/components/NextCalendarGrid.tsx`、`src/components/NextCalendarEntryDialog.tsx`
 - 样式：`src/styles/next-calendar.css`
-- 相关 lib/hook：`src/lib/nextCalendar.ts`、`src/lib/calendarWeek.ts`、`src/lib/calendarCardLinks.ts`
+- 相关 lib/hook：`src/lib/nextCalendar.ts`、`src/lib/calendarDraft.ts`（新建弹窗草稿）、`src/lib/calendarWeek.ts`、`src/lib/calendarCardLinks.ts`
 - 后端：`workbench/schedule_routes.py`、`workbench/local_schedules.py`、`workbench/calendar_recurrence.py`、`workbench/lunar_calendar.py`
-- 测试：`src/lib/nextCalendar.test.mjs`、`src/lib/calendarViews.test.mjs`、`workbench/tests/next_calendar_browser_test.py`、`workbench/tests/calendar_recurrence_test.py`、`workbench/tests/calendar_entry_card_test.py`、`workbench/tests/lunar_calendar_test.py`
+- 测试：`src/lib/nextCalendar.test.mjs`、`src/lib/calendarDraft.test.mjs`、`src/lib/calendarViews.test.mjs`、`workbench/tests/next_calendar_browser_test.py`、`workbench/tests/calendar_recurrence_test.py`、`workbench/tests/calendar_entry_card_test.py`、`workbench/tests/lunar_calendar_test.py`
 - 决定文档：`docs/ux/pages/calendar.md`
 
 ### INBOX 收件箱

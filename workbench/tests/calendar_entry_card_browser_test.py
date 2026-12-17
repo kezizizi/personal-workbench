@@ -1,7 +1,7 @@
 """日程一键设为行动卡（#80）的浏览器验收：桌面与窄屏。
 
 从日程打开对话框 → 改标题（未保存）→ 设为行动卡 → 看到“已创建并关联行动卡”与“查看行动卡”
-→ 打开该卡；已关联的日程不再显示按钮；新建未保存的日程按钮禁用并提示先保存。
+→ 打开该卡；已关联的日程不再显示按钮；新建时没填名称按钮禁用并提示先填名称。
 """
 
 import os
@@ -37,11 +37,11 @@ def run(browser, url, shots, viewport, tag, title):
 
     page.get_by_role("link", name="日历", exact=True).click()
     grid = page.get_by_role("region", name="每周日程网格")
-    # 新建、未保存：按钮禁用并说明先保存
+    # 新建、没填名称：「保存并设为行动卡」禁用并说明先填名称（#173：新建时可一步保存并建卡）
     page.get_by_role("button", name="新建日程").click()
     fresh = page.get_by_role("dialog", name="新建日程")
-    expect(fresh.get_by_role("button", name="设为行动卡")).to_be_disabled()
-    expect(fresh.get_by_text("先保存日程，才能设为行动卡。")).to_be_visible()
+    expect(fresh.get_by_role("button", name="保存并设为行动卡")).to_be_disabled()
+    expect(fresh.get_by_text("先填写名称，才能设为行动卡。")).to_be_visible()
     fresh.get_by_role("button", name="关闭").click()
 
     grid.get_by_role("button", name=title).first.click()
