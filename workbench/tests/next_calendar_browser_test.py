@@ -322,7 +322,7 @@ def run_suite():
             expect(end_time).to_have_value("12:00")
             expect(dialog.get_by_label("结束（可选，默认同一天）")).to_have_value("")  # still the same day as the start
             end_time.fill("10:30"); end_time.blur()  # user edits the end: new duration is from the new end
-            expect(dialog.get_by_text("结束时间不能早于开始时间")).to_have_count(2)  # next to the end field and next to Save
+            expect(dialog.get_by_text("结束时间不能早于开始时间")).to_have_count(3)  # next to the end field, next to Save, and under the make-card button
             expect(dialog.get_by_role("button", name="保存", exact=True)).to_be_disabled()
             expect(dialog.get_by_role("button", name="保存并设为行动卡")).to_be_disabled()
             end_time.fill("12:30"); end_time.blur()
@@ -377,6 +377,41 @@ def run_suite():
             http_errors[:] = [e for e in http_errors if not e.startswith("500 ")]
             dialog.get_by_role("button", name="设为行动卡", exact=True).click()  # retry works on the saved entry
             expect(dialog.get_by_text("已创建并关联行动卡")).to_be_visible()
+            dialog.get_by_role("button", name="关闭", exact=True).click()
+
+            # 6d. all-day round trip: a "last day" left before the start while all-day must not raise a false error after switching back
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            dialog.get_by_label("名称").fill("全天往返")
+            dialog.get_by_label("开始", exact=True).fill("2031-05-13")
+            dialog.get_by_label("结束（可选，默认同一天）").fill("2031-05-14")
+            dialog.get_by_role("checkbox", name="全天").check()
+            dialog.get_by_label("开始日期").fill("2031-05-20")
+            expect(dialog.get_by_text("结束时间不能早于开始时间").first).to_be_visible()  # all-day: real error
+            dialog.get_by_role("checkbox", name="全天").uncheck()
+            expect(dialog.get_by_text("结束时间不能早于开始时间")).to_have_count(0)
+            expect(dialog.get_by_role("button", name="保存", exact=True)).to_be_enabled()
+            dialog.get_by_role("button", name="清空").click()
+            dialog.get_by_role("button", name="关闭", exact=True).click()
+            # a draft with only time / category changed is kept too; an out-of-date start date moves to today
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            dialog.get_by_role("combobox", name="开始时间").fill("15:30"); dialog.get_by_role("combobox", name="开始时间").blur()
+            page.keyboard.press("Escape")
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            expect(dialog.get_by_role("combobox", name="开始时间")).to_have_value("15:30")
+            dialog.get_by_role("button", name="清空").click()
+            dialog.get_by_role("button", name="关闭", exact=True).click()
+            page.evaluate("""() => localStorage.setItem("workbench.calendar.entryDraft", JSON.stringify(
+                {kind: "event", title: "过期草稿", startDate: "2031-05-01", startTime: "10:00", endDate: "2031-05-02", endTime: "11:00", location: "旧地点"}))""")
+            page.get_by_role("button", name="新建日程").click()
+            dialog = page.get_by_role("dialog", name="新建日程")
+            expect(dialog.get_by_label("名称")).to_have_value("过期草稿")
+            expect(dialog.get_by_label("地点")).to_have_value("旧地点")
+            expect(dialog.get_by_label("开始", exact=True)).to_have_value("2031-05-08")  # today in this test
+            expect(dialog.get_by_label("结束（可选，默认同一天）")).to_have_value("2031-05-09")  # shifted by the same 7 days
+            dialog.get_by_role("button", name="清空").click()
             dialog.get_by_role("button", name="关闭", exact=True).click()
 
             # 7. recurring to-do opened from the action card lands on the nearest open occurrence and can be completed

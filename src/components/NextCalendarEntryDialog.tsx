@@ -5,7 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { shiftDate, type CalendarEntry, type CalendarWrite, type Recurrence } from "@/lib/calendarWeek";
 import { scheduleDateTime, type Category, type Project } from "@/lib/model";
 import { addMinutesLocal, endsBeforeStart, joinDateTime, shiftEndWithStart, splitDateTime, weekdayIndex } from "@/lib/nextCalendar";
-import { clearEntryDraft, loadEntryDraft, saveEntryDraft } from "@/lib/calendarDraft";
+import { clearEntryDraft, draftDiffersFromDefault, freshenDraftDates, loadEntryDraft, saveEntryDraft } from "@/lib/calendarDraft";
 import { NextButton, NextCheckbox, NextDialog, NextDisabledReason, NextSelect, NextTimePicker } from "./next-ui";
 
 const WEEKDAYS = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
@@ -30,11 +30,13 @@ function draftFrequency(value: unknown): Frequency {
 }
 
 /** 新版日程弹窗：功能与旧版 CalendarEntryDialog 一一对应（CAL-06.02 … CAL-06.05），控件换成共享组件。 */
-export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categories, cards, zone, openCard, close, changed, linked }: {
+export function NextCalendarEntryDialog({ entry, occurrence, initial, day, today, categories, cards, zone, openCard, close, changed, linked }: {
   entry?: CalendarEntry;
   occurrence?: CalendarEntry;
   initial?: { start: string; end: string };
   day: string;
+  /** 今天；用来判断恢复出来的草稿开始日期是否已过期。 */
+  today?: string;
   categories: Category[];
   cards?: Project[];
   zone?: string;
@@ -51,7 +53,10 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
   const firstEnd = splitDateTime(entry ? allDayEnd : initial?.end || "");
   // 只有「新建日程」按钮打开的空白弹窗留草稿；拖拽新建带着预填时间、编辑已有日程都不留。
   const draftEnabled = !entry && !initial;
-  const [draft] = useState(() => draftEnabled ? loadEntryDraft<Partial<EntryDraft>>() : null);
+  const [draft] = useState(() => {
+    const saved = draftEnabled ? loadEntryDraft<Partial<EntryDraft>>() : null;
+    return saved ? freshenDraftDates(saved, today ?? day, day) : null;
+  });
   const [kind, setKind] = useState<"event" | "todo">(entry?.kind ?? (draft?.kind === "todo" ? "todo" : "event"));
   const [title, setTitle] = useState(entry?.title ?? text(draft?.title, ""));
   const [category, setCategory] = useState(entry?.category ?? text(draft?.category, ""));
@@ -93,14 +98,19 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
   const startStamp = joinDateTime(startDate, allDay ? "" : startTime);
   const badRange = kind === "event" && endsBeforeStart({ allDay, startDate, startTime, endDate, endTime });
   const blocked = missingTitle || badRange;
+  // 「设为行动卡」「保存并设为行动卡」被禁用的原因，写在按钮下面；两个按钮共用。
+  const cardNote = cardId || linkedId ? "" : missingTitle ? "先填写名称，才能设为行动卡。" : badRange ? "结束时间不能早于开始时间，改好后才能设为行动卡。" : "";
+  const cardButton = { size: "sm" as const, disabled: busy || blocked, "aria-describedby": cardNote ? ids.cardReason : undefined,
+    onClick: () => void makeCard() };
 
   useEffect(() => {
     if (!draftEnabled || draftDone.current) return;
-    // 名称、地点、备注都空时不算填了内容：不留草稿，也顺手清掉旧的。
-    if (!title.trim() && !location.trim() && !notes.trim()) { clearEntryDraft(); return; }
-    saveEntryDraft({ kind, title, category, allDay, startDate, startTime, endDate, endTime, due, dueTime, frequency, weekdays,
-      monthDay, until, location, notes } satisfies EntryDraft);
-  }, [draftEnabled, kind, title, category, allDay, startDate, startTime, endDate, endTime, due, dueTime, frequency, weekdays,
+    const fields = { kind, title, category, allDay, startDate, startTime, endDate, endTime, due, dueTime, frequency, weekdays,
+      monthDay, until, location, notes } satisfies EntryDraft;
+    // 所有字段都还是默认值时不留草稿，也顺手清掉旧的；任一字段改过就留。
+    if (!draftDiffersFromDefault(fields, { day, startTime: "09:00" })) { clearEntryDraft(); return; }
+    saveEntryDraft(fields);
+  }, [draftEnabled, day, kind, title, category, allDay, startDate, startTime, endDate, endTime, due, dueTime, frequency, weekdays,
     monthDay, until, location, notes]);
 
   function discardDraft() {
@@ -246,7 +256,10 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
     if (value) return;
     setStartTime(current => current || "09:00");
     const begin = startTime || "09:00";
-    setEndTime(current => current || (endDate ? addMinutesLocal(`${startDate || day}T${begin}`, 60).slice(11, 16) : ""));
+    // 全天时改过开始日期会让「最后一天」落在开始之前；切回定时就别带着这个残留去误报。
+    const keptEnd = endDate && startDate && endDate < startDate ? "" : endDate;
+    if (keptEnd !== endDate) setEndDate(keptEnd);
+    setEndTime(current => current || (keptEnd ? addMinutesLocal(`${startDate || day}T${begin}`, 60).slice(11, 16) : ""));
   }
 
   function changeFrequency(value: Frequency) {
@@ -358,14 +371,8 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
           <div className="ncal-link-row">
             <label className="next-field-label" htmlFor={ids.card}>关联行动卡</label>
             {!cardId && !linkedId && (entryId
-              ? <NextButton size="sm" disabled={busy || blocked}
-                aria-describedby={missingTitle ? ids.cardReason : badRange ? ids.endReason : undefined} onClick={() => void makeCard()}>
-                设为行动卡
-              </NextButton>
-              : <NextButton size="sm" data-feature="CAL-06.06" disabled={busy || blocked}
-                aria-describedby={missingTitle ? ids.cardReason : badRange ? ids.endReason : undefined} onClick={() => void makeCard()}>
-                保存并设为行动卡
-              </NextButton>)}
+              ? <NextButton {...cardButton}>设为行动卡</NextButton>
+              : <NextButton {...cardButton} data-feature="CAL-06.06">保存并设为行动卡</NextButton>)}
             {cardId && (created?.id === cardId || cards?.some(item => item.id === cardId)) && openCard && (
               <NextButton size="sm" variant="ghost" onClick={() => { close(); openCard(cardId); }}>查看行动卡</NextButton>
             )}
@@ -377,9 +384,7 @@ export function NextCalendarEntryDialog({ entry, occurrence, initial, day, categ
             {created && !cards?.some(item => item.id === created.id) && <option value={created.id}>{created.name}</option>}
             {cardId && created?.id !== cardId && !cards?.some(item => item.id === cardId) && <option value={cardId}>原行动卡已删除</option>}
           </NextSelect>
-          {!cardId && !linkedId && missingTitle && <NextDisabledReason id={ids.cardReason} className="ncal-hint">
-            先填写名称，才能设为行动卡。
-          </NextDisabledReason>}
+          {cardNote && <NextDisabledReason id={ids.cardReason} className="ncal-hint">{cardNote}</NextDisabledReason>}
           {created?.id === cardId && <p className="ncal-hint" role="status">已创建并关联行动卡</p>}
           {entry?.card_deleted && !created && !cardId && <p className="ncal-hint">原关联的行动卡已删除，此日程已失去关联。</p>}
         </div>
