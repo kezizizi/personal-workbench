@@ -29,7 +29,7 @@ let csrfRefresh: Promise<string> | undefined;
 
 function refreshCsrfToken(): Promise<string> {
   csrfRefresh ??= (async () => {
-    const page = await fetch("/", { cache: "no-store", redirect: "error" });
+    const page = await reachable("/", { cache: "no-store", redirect: "error" });
     const html = page.ok ? await page.text() : "";
     const token = new DOMParser().parseFromString(html, "text/html")
       .querySelector<HTMLMetaElement>(csrfSelector)?.content;
@@ -43,9 +43,22 @@ function refreshCsrfToken(): Promise<string> {
   return csrfRefresh;
 }
 
+export const NETWORK_ERROR_CODE = "network";
+export const NETWORK_ERROR_MESSAGE = "没连上工作台，这次改动没有保存。确认工作台在运行后重试。";
+export const isNetworkError = (error: unknown) => error instanceof ApiError && error.code === NETWORK_ERROR_CODE;
+
+/** 只包 fetch 本身：浏览器连不上服务时它抛 TypeError（Failed to fetch 等），转成中文 ApiError；取消（AbortError）和其他错误原样放行。 */
+async function reachable(input: string, init?: RequestInit): Promise<Response> {
+  try { return await fetch(input, init); }
+  catch (error) {
+    if (error instanceof TypeError) throw new ApiError(NETWORK_ERROR_MESSAGE, 0, NETWORK_ERROR_CODE);
+    throw error;
+  }
+}
+
 async function request<T>(path: string, body?: object, retried = false, signal?: AbortSignal): Promise<T> {
   const token = body && (document.querySelector<HTMLMetaElement>(csrfSelector)?.content || await refreshCsrfToken());
-  const response = await fetch(path, {
+  const response = await reachable(path, {
     cache: "no-store",
     signal,
     ...(body && {

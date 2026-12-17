@@ -118,3 +118,21 @@ function source(entry: ActivityEntry) {
 export function describeActivity(entry: ActivityEntry): ActivityView {
   return { who: who(entry), ...what(entry), source: source(entry) };
 }
+
+export type ActivityRow = { entry: ActivityEntry; view: ActivityView; count: number };
+
+/** 同一秒内、同一来源、内容相同的记录只留第一条，并记下合并了几条（界面标「×N」）。只改显示，数据不动。 */
+export function mergeActivity(entries: ActivityEntry[]): ActivityRow[] {
+  const rows: ActivityRow[] = [];
+  const seen = new Map<string, ActivityRow>();
+  for (const entry of entries) {
+    const view = describeActivity(entry);
+    const key = JSON.stringify([entry.at.slice(0, 19), entry.actor.kind, entry.actor.source, view]);
+    const earlier = seen.get(key);
+    if (earlier) { earlier.count += 1; continue; }
+    const row = { entry, view, count: 1 };
+    seen.set(key, row);
+    rows.push(row);
+  }
+  return rows;
+}

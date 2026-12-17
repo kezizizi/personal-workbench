@@ -26,7 +26,7 @@ def task(t):
     # 路径一：命令面板（卡片页）
     t.click("button", "回行动卡派单"); t.pg.wait_for_timeout(1000)
     signals(t, "卡片页")
-    t.press("Control+k"); t.pg.wait_for_timeout(1500)
+    t.click("button", re.compile("条回写待核验"), note="卡片页提示条"); t.pg.wait_for_timeout(1500)
     open(str(OUT) + "/B2L-palette.txt", "w", encoding="utf-8").write(t.pg.get_by_role("dialog").first.aria_snapshot() if t.pg.get_by_role("dialog").count() else "")
     t.shot("palette")
     confirm = t.pg.get_by_role("dialog").get_by_role("button", name=re.compile("^确认"))

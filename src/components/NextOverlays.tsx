@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { isMainRun } from "@/lib/cardAttention";
 import { CircleHelp, RefreshCw, Send } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -69,7 +70,7 @@ export function NextBriefPanel({ overview, model, refresh }: { overview?: Overvi
 type Turn = ChatMessage & { proposals?: AssistantProposal[] };
 
 /** 命令面板（SHELL-04，ADR 0027）：与旧版相同的对话、提议卡与关闭时转入收件箱规则，只换样式；快捷指令按所在页面显示。 */
-export function NextCommandPalette({ view, cardId, routeTab, refresh }: { view: string; cardId?: string; routeTab?: string; refresh: () => Promise<void> }) {
+export function NextCommandPalette({ view, cardId, routeTab, refresh, viewResult }: { view: string; cardId?: string; routeTab?: string; refresh: () => Promise<void>; viewResult?: (cardId: string) => void }) {
   const [message, setMessage] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [model, setModel] = useState("");
@@ -149,7 +150,7 @@ export function NextCommandPalette({ view, cardId, routeTab, refresh }: { view: 
         <NextButton size="sm" disabled={action.busy} onClick={() => send("帮我给这张卡派单：先检查完成标准是否齐全，再预览提示词，由我确认后再派。")}>派单这张卡</NextButton>
         <NextButton size="sm" disabled={action.busy} onClick={() => send("总结这张卡最近一次派单的结果，并带我处理待核验的进展。")}>总结最近派单</NextButton>
       </div>
-      <NextDispatchCopilot cardId={cardId} refresh={refresh} />
+      <NextDispatchCopilot cardId={cardId} refresh={refresh} viewResult={viewResult} />
     </>}
     {shortcuts.scope && <NextButton data-feature="SHELL-04.04" size="sm" className="nov-self-start" disabled={action.busy}
       onClick={() => send("帮我设置微信采集范围。先问我各类会话里的角色和应如何处理，再给出一组规则供我确认。")}>设置微信采集范围</NextButton>}
@@ -184,10 +185,10 @@ const stateLabel: Record<string, string> = { running: "运行中", done: "已结
 const ORCA_POLL_MS = 3000;
 
 /** 派单副驾驶的派单栏（SHELL-04.06/04.07）：Orca 提问回答，以及最近一次内置运行的回答与待核验处理。 */
-function NextDispatchCopilot({ cardId, refresh }: { cardId: string; refresh: () => Promise<void> }) {
+function NextDispatchCopilot({ cardId, refresh, viewResult }: { cardId: string; refresh: () => Promise<void>; viewResult?: (cardId: string) => void }) {
   return <>
     <NextOrcaQuestion cardId={cardId} />
-    <NextRunBoard cardId={cardId} refresh={refresh} />
+    <NextRunBoard cardId={cardId} refresh={refresh} viewResult={viewResult} />
   </>;
 }
 
@@ -236,10 +237,10 @@ function NextOrcaQuestion({ cardId }: { cardId: string }) {
   </section>;
 }
 
-function NextRunBoard({ cardId, refresh }: { cardId: string; refresh: () => Promise<void> }) {
+function NextRunBoard({ cardId, refresh, viewResult }: { cardId: string; refresh: () => Promise<void>; viewResult?: (cardId: string) => void }) {
   const [selected, setSelected] = useState("");
   const { runs, events, reload } = useRuns(selected);
-  const run = useMemo(() => runs.filter(item => item.card_id === cardId)[0], [runs, cardId]);
+  const run = useMemo(() => runs.filter(item => item.card_id === cardId && isMainRun(item))[0], [runs, cardId]);
   const [answer, setAnswer] = useState("");
   const [pending, setPending] = useState<VerificationItem[]>([]);
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -250,17 +251,19 @@ function NextRunBoard({ cardId, refresh }: { cardId: string; refresh: () => Prom
 
   useEffect(() => { setSelected(run?.id ?? ""); }, [run?.id]);
   useEffect(() => {
-    if (!run || !finished) { setPending([]); return; }
     let cancelled = false;
+    // 卡片页提示条数的是本卡全部待核验，这里列同一批，数目对得上；运行没结束时也要能确认。
     api.inbox("pending", "verification").then(({ items }) => {
-      if (!cancelled) setPending((items as VerificationItem[]).filter(item => item.verification.dispatch_id === run.id));
+      if (!cancelled) setPending((items as VerificationItem[]).filter(item => item.card?.id === cardId || (!!run && item.verification.dispatch_id === run.id)));
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [run?.id, finished, run?.updated_at]);
+  }, [run?.id, run?.updated_at, cardId]);
 
-  if (!run) return null;
+  // 没有内置运行（Orca、MCP 等回写）时，待核验仍要能在这里确认。
+  if (!run && !pending.length) return null;
 
   const reply = () => action.run(async () => {
+    if (!run) return;
     await api.messageRun(run.id, answer.trim());
     setAnswer("");
     await reload();
@@ -270,14 +273,17 @@ function NextRunBoard({ cardId, refresh }: { cardId: string; refresh: () => Prom
     const [result] = (await api.inboxVerifications({ action: command, items: [
       { id: item.id, expected_revision: item.verification.revision, ...(command === "return" ? { reason } : {}) }] })).results;
     if (!result.ok) throw new Error(result.error || "处理失败");
-    setPending(current => current.filter(row => row.id !== item.id));
+    const left = pending.filter(row => row.id !== item.id);
+    setPending(left);
     await refresh();
+    // 确认后带着「看结果」的意图回卡片页：展开进展记录并高亮新加的那条。
+    if (command === "confirm" && !left.length) viewResult?.(cardId);
   });
 
   return <section aria-label="派单进展" data-feature="SHELL-04.07" className="nov-card">
     <div className="nov-row">
-      <h3 className="nov-card-title">最近一次派单 · {run.agent}</h3>
-      <InboxTag tone={run.state === "running" ? "success" : run.state === "failed" ? "danger" : "muted"}>{stateLabel[run.state] || run.state}</InboxTag>
+      <h3 className="nov-card-title">{run ? `最近一次派单 · ${run.agent}` : "助手回写"}</h3>
+      {run && <InboxTag tone={run.state === "running" ? "success" : run.state === "failed" ? "danger" : "muted"}>{stateLabel[run.state] || run.state}</InboxTag>}
     </div>
     {action.error && <NextNotice tone="danger">{action.error}</NextNotice>}
     {question && <div className="nov-stack">
@@ -285,9 +291,9 @@ function NextRunBoard({ cardId, refresh }: { cardId: string; refresh: () => Prom
       <textarea rows={2} aria-label="回答助手的提问" className="next-field-textarea" value={answer} onChange={event => setAnswer(event.target.value)} placeholder="回答会直接送到助手" />
       <NextButton variant="primary" size="sm" className="nov-self-end" disabled={action.busy || !answer.trim()} onClick={() => void reply()}>送达助手</NextButton>
     </div>}
-    {finished && !question && <div className="nov-stack" role="group" aria-label="派单结果">
-      {run.error && <NextNotice tone="danger">{run.error}</NextNotice>}
-      <p className="nov-turn-text">{conclusion || "助手没有给出结论。"}</p>
+    {(finished && !question || pending.length > 0) && <div className="nov-stack" role="group" aria-label="派单结果">
+      {finished && !question && run?.error && <NextNotice tone="danger">{run.error}</NextNotice>}
+      {finished && !question && <p className="nov-turn-text">{conclusion || "助手没有给出结论。"}</p>}
       {pending.length > 0 ? <div className="nov-stack">
         <span className="nov-hint">待核验进展（{pending.length}）：助手回写的内容确认后才会写进卡片</span>
         {pending.map(item => <div key={item.id} className="nov-sub">
