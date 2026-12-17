@@ -4,8 +4,9 @@ import { useRuns } from "@/hooks/useRuns";
 import {
   filterDispatchedWorkspaces,
   groupWorkspaces,
+  awaitingAnswer,
   orderRuns,
-  runStateLabels,
+  runStateLabel,
 } from "@/lib/dispatchDeskHelpers";
 import { cardStates, closedCardStates } from "@/lib/model";
 import type { DispatchPageProps } from "@/lib/pageProps";
@@ -20,6 +21,7 @@ export function NextDispatchDesk({
   runId,
   open,
   openCard,
+  refresh,
 }: DispatchPageProps) {
   const [showArchive, setShowArchive] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -134,7 +136,8 @@ export function NextDispatchDesk({
                       {orderRuns(item.runs).map((run) => {
                         const runSelected = currentRun?.id === run.id;
                         const avatar = matchAssistantIcon(run.agent);
-                        const stateLabel = runStateLabels[run.state] || "状态未知";
+                        const awaiting = awaitingAnswer(run, run.id === currentRun?.id ? events : undefined);
+                        const stateLabel = runStateLabel(run, run.id === currentRun?.id ? events : undefined);
                         return (
                           <button
                             key={run.id}
@@ -162,7 +165,7 @@ export function NextDispatchDesk({
                                     : "本机运行"}
                               </span>
                             </span>
-                            <span className={`next-run-pill is-${run.state}`}>
+                            <span className={`next-run-pill is-${awaiting ? "awaiting" : run.state}`}>
                               {stateLabel}
                               {run.state === "queued" && run.queue_position
                                 ? ` · 第 ${run.queue_position} 位`
@@ -206,6 +209,7 @@ export function NextDispatchDesk({
             archive={archive}
             events={events}
             reload={reloadRuns}
+            refresh={refresh}
             openRun={(id) => open(currentRun.card_id, id)}
             openCard={openCard}
           />

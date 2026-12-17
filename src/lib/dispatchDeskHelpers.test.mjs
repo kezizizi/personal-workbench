@@ -143,3 +143,29 @@ test("groupTimeline merges a finished turn's process events into one block, keep
   assert.deepEqual(live.map((item) => item.type), ["event", "process", "event", "process", "event", "process"]);
   assert.ok(live.every((item) => item.type === "event" || item.settled === false));
 });
+
+import { awaitingAnswer, pendingQuestion, runStateLabel } from "./dispatchDeskHelpers.ts";
+
+test("pendingQuestion reads the last question that has no user message after it", () => {
+  const events = [
+    { seq: 1, kind: "question", text: "用哪个分支？" },
+    { seq: 2, kind: "turn_ended", text: "" },
+  ];
+  assert.equal(pendingQuestion({ open_question: "" }, events), "用哪个分支？");
+  assert.equal(pendingQuestion({ open_question: "用哪个分支？" }, [...events, { seq: 3, kind: "user_message", text: "main" }]), "");
+});
+
+test("pendingQuestion falls back to the run's open_question when no events are loaded", () => {
+  assert.equal(pendingQuestion({ open_question: "还有问题" }), "还有问题");
+  assert.equal(pendingQuestion({ open_question: "还有问题" }, []), "还有问题");
+  assert.equal(pendingQuestion({}), "");
+});
+
+test("a finished run with an unanswered question shows 等你回答 instead of 已完成", () => {
+  const asked = { state: "done", open_question: "用哪个分支？" };
+  assert.equal(awaitingAnswer(asked), true);
+  assert.equal(runStateLabel(asked), "等你回答");
+  assert.equal(runStateLabel({ state: "done", open_question: "" }), "已完成");
+  assert.equal(runStateLabel({ state: "running", open_question: "x" }), "运行中");
+  assert.equal(runStateLabel({ state: "failed", open_question: "x" }), "失败");
+});

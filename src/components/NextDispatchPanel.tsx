@@ -24,6 +24,10 @@ import { hasAssistantStatus, useAssistantStatus } from "@/hooks/useAssistantStat
 import { matchAssistantIcon } from "./NextBoardStatus";
 import { NextDispatchSkillField } from "./NextDispatchSkillField";
 import { NextDispatchHistoryList } from "./NextDispatchHistory";
+import { NextDispatchPromptNotes } from "./NextDispatchPromptNotes";
+import { NextDispatchWorkdir } from "./NextDispatchWorkdir";
+import { promptHandEdited } from "@/lib/dispatchPromptSync";
+import { useWorkdirLineSync } from "@/hooks/useWorkdirLineSync";
 import { NextButton, NextDisabledReason, NextDisclosure, NextEmpty, NextSegmented, NextSelect, NextSwitch } from "./next-ui";
 
 const AVAILABILITY_LABELS: Record<string, string> = {
@@ -62,6 +66,8 @@ export function NextDispatchPanel({
   localSkills = [],
   dispatchRevision,
   beforeDispatch,
+  onWorkspaceDirChange,
+  onPickWorkspace,
   onApplyGeneratedBrief,
   openRun,
   openDesk,
@@ -78,6 +84,9 @@ export function NextDispatchPanel({
   localSkills?: LocalSkill[];
   dispatchRevision: number;
   beforeDispatch: () => Promise<void>;
+  /** 执行目录是卡片字段：输入走卡片的未保存修改，选择工作区直接保存（与右栏共用）。 */
+  onWorkspaceDirChange: (value: string) => void;
+  onPickWorkspace: () => Promise<string>;
   onApplyGeneratedBrief: (fields: { goal: string; completion_criteria: string }) => void;
   openRun: (runId: string) => void;
   openDesk: () => void;
@@ -314,7 +323,7 @@ export function NextDispatchPanel({
     leadAgent,
     manualSkills,
     options,
-    orca ? orcaDirectory : card.workspace_dir,
+    orca ? orcaDirectory : null, // 本机运行只改执行目录不作废指令，只替换提示词里那一行
     card.attachments,
     card.name,
     card.next_schedule?.due_at || card.next_schedule?.start_at,
@@ -390,6 +399,14 @@ export function NextDispatchPanel({
   ];
 
   const needsGenerate = !prompt.trim() || !draft.evidence || promptScope !== scopeKey;
+  const handEdited = promptHandEdited({
+    prompt, generatedPrompt: draft.generatedPrompt, goal: cardGoal.trim(), completionCriteria: cardCriteria.trim(),
+    dir: orca ? undefined : card.workspace_dir || "",
+  });
+  useWorkdirLineSync(card.id, card.workspace_dir || "", !orca, prompt);
+  // 缺执行目录的本机运行：生成之前就在面板里填；填了之后输入框保留（不能一输入第一个字就消失）。
+  const [showWorkdir, setShowWorkdir] = useState(() => !orca && !card.workspace_dir?.trim());
+  useEffect(() => { if (!orca && !card.workspace_dir?.trim()) setShowWorkdir(true); }, [orca, card.workspace_dir]);
 
   // 多助手时后端只使用主导助手的模型与推理强度，只为它显示和校验。
   const optionTargets = multi ? targets.filter((target) => target.name === leadAgent) : displayTargets;
@@ -424,7 +441,7 @@ export function NextDispatchPanel({
         return "请选择 Orca 工作区和可用助手";
       }
     } else {
-      if (!card.workspace_dir?.trim()) return "先在右侧填写执行目录";
+      if (!card.workspace_dir?.trim()) return "先填写执行目录";
       if (unsupported) return `${unsupported.name} 暂不支持本机运行`;
     }
     return "";
@@ -467,6 +484,8 @@ export function NextDispatchPanel({
           : card.completion_criteria ?? "";
       return {
         briefPending: true,
+        workdir: card.workspace_dir || "",
+        undoPrompt: handEdited ? prompt : undefined,
         prompt: result.prompt,
         generatedPrompt: result.prompt,
         goal: briefGoal,
@@ -940,7 +959,7 @@ export function NextDispatchPanel({
             skills={localSkills}
             value={prompt}
             disabled={busy}
-            onChange={(nextPrompt) => update({ prompt: nextPrompt })}
+            onChange={(nextPrompt) => update({ prompt: nextPrompt, undoPrompt: undefined })}
             onSkill={(value, name) => selectSkill("prompt", value, name)}
           />
           <p className="next-muted-xs">
@@ -1021,6 +1040,10 @@ export function NextDispatchPanel({
           </div>
         </NextDisclosure>
 
+      {!orca && showWorkdir && (
+        <NextDispatchWorkdir value={card.workspace_dir || ""} onChange={onWorkspaceDirChange} onPick={onPickWorkspace} />
+      )}
+
       {/* 主按钮行：生成指令 / 发给助手 / 发送到 Orca + 用模型润色指令 + 重新生成/取消生成 */}
       <div className="next-dp-actions-bar">
         <NextButton
@@ -1080,9 +1103,13 @@ export function NextDispatchPanel({
         )}
       </div>
 
-      {prompt && promptScope !== scopeKey && (
-        <div className="next-dp-notice-info">派单条件已变更，点击「生成指令」更新提示词。</div>
-      )}
+      <NextDispatchPromptNotes
+        hasPrompt={Boolean(prompt)}
+        conditionsChanged={promptScope !== scopeKey}
+        handEdited={handEdited}
+        undoPrompt={draft.undoPrompt}
+        onUndo={() => update({ prompt: draft.undoPrompt, undoPrompt: undefined })}
+      />
       {adapterError && <div className="next-dp-notice-error">{adapterError}</div>}
       {draft.notice && <div className="next-dp-notice-info">{draft.notice}</div>}
       {(action.error || draft.error || notice) && (

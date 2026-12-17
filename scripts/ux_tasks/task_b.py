@@ -9,6 +9,11 @@ def task_b(t):
     open_card(t)
     t.click("tab", "派单")
     t.decide("派给哪个助手（默认已选 1 位）")
+    # 改后：缺执行目录时，派单面板在生成之前就地显示输入框（改前没有，要等发送被拦下后去右栏找）
+    in_panel = t.pg.get_by_role("tabpanel").get_by_role("textbox", name="执行目录").count() > 0
+    if in_panel:
+        t.recall("执行目录的路径")
+        t.fill("textbox", "执行目录", WS_DIR)
     t.fill("textbox", "补充交付要求", f"[[{SCEN}]] 补一份风险说明")
     t.click("button", "生成指令")
     t.wait_for(lambda: t.loc("textbox", "派单提示词").count() and t.loc("textbox", "派单提示词").input_value(), "指令生成")

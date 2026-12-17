@@ -68,6 +68,8 @@ export interface DispatchPageProps {
   runId: string;
   open: (id?: string, runId?: string) => void;
   openCard: (id: string, options?: CardOpenOptions) => void;
+  /** 刷新总览：在时间线里确认回写后，行动卡跟着更新。 */
+  refresh: () => Promise<void>;
 }
 
 export interface CalendarPageProps {

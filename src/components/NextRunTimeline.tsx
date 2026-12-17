@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { CardOpenOptions } from "@/lib/routes";
 import {
   AlertTriangle,
@@ -23,7 +23,8 @@ import {
   groupTimeline,
   isDuplicateAssignmentPrompt,
   mergeTimelineEvents,
-  runStateLabels,
+  awaitingAnswer,
+  runStateLabel,
   stepLabels,
   type PendingRunAction,
 } from "@/lib/dispatchDeskHelpers";
@@ -31,7 +32,9 @@ import type { Agent, Project } from "@/lib/model";
 import { hasAssistantStatus, useAssistantStatus } from "@/hooks/useAssistantStatus";
 import { matchAssistantIcon } from "./NextBoardStatus";
 import { NextMarkdown } from "./NextOverlays";
+import { clearRunReplyDraft, readRunReplyDraft, saveRunReplyDraft } from "@/lib/runReplyDrafts";
 import { Notice, useAction } from "./shared";
+import { NextVerificationRows, useVerificationQueue } from "./NextVerificationList";
 import { NextButton, NextDisabledReason, NextDisclosure, NextSelect } from "./next-ui";
 
 const fileActions: Record<string, string> = {
@@ -422,6 +425,7 @@ export function NextRunTimeline({
   archive,
   events,
   reload,
+  refresh,
   openRun,
   openCard,
 }: {
@@ -431,10 +435,15 @@ export function NextRunTimeline({
   archive: boolean;
   events: AgentEvent[];
   reload: () => Promise<void>;
+  /** 刷新总览：确认回写后行动卡里的进展要跟着更新。 */
+  refresh: () => Promise<void>;
   openRun?: (runId: string) => void;
   openCard: (cardId: string, options?: CardOpenOptions) => void;
 }) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState(() => readRunReplyDraft(run.id));
+  const setDraft = (text: string) => { setDraftState(text); saveRunReplyDraft(run.id, text); };
+  const [sendError, setSendError] = useState("");
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const [pendingAction, setPendingAction] = useState<PendingRunAction>(null);
   const action = useAction();
   const listRef = useRef<HTMLOListElement>(null);
@@ -447,7 +456,17 @@ export function NextRunTimeline({
   const modelReasonId = useId();
   const [pick, setPick] = useState<{ model?: string; effort?: string }>({});
 
-  const stateLabel = runStateLabels[run.state] || "状态未知";
+  const waitingForYou = awaitingAnswer(run, events);
+  const stateLabel = runStateLabel(run, events);
+  const queue = useVerificationQueue({
+    match: (item) => item.verification.dispatch_id === run.id || (!!run.dispatch_id && item.verification.dispatch_id === run.dispatch_id),
+    refreshKey: `${run.id}|${run.updated_at}|${run.state}`,
+    refresh,
+  });
+  // 运行结束时还有没回答的提问：把光标直接放进回答框。
+  useEffect(() => {
+    if (waitingForYou) composerRef.current?.focus({ preventScroll: true });
+  }, [waitingForYou]);
   const canResume =
     run.state !== "running" &&
     run.state !== "queued" &&
@@ -463,7 +482,7 @@ export function NextRunTimeline({
   const items = groupTimeline(visibleEvents, run.state === "running" || run.state === "queued");
   const lastEvent = visibleEvents[visibleEvents.length - 1];
   const settledGroups = items.filter((item) => item.type === "process" && item.settled).length;
-  const followKey = `${visibleEvents.length}|${lastEvent?.seq}|${(lastEvent?.text || "").length}|${settledGroups}|${run.state}`;
+  const followKey = `${visibleEvents.length}|${lastEvent?.seq}|${(lastEvent?.text || "").length}|${settledGroups}|${run.state}|${queue.pending.length}|${queue.settled.length}`;
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -520,8 +539,16 @@ export function NextRunTimeline({
     runAction("send", async () => {
       const text = draft.trim();
       if (!text) return;
-      await api.messageRun(run.id, text, nextOptions);
-      setDraft("");
+      setSendError("");
+      try {
+        await api.messageRun(run.id, text, nextOptions);
+      } catch (reason) {
+        // 发送失败：错误放在输入框旁边，输入保留，由「重试」再发。
+        setSendError(reason instanceof Error ? reason.message : String(reason));
+        return;
+      }
+      setDraftState("");
+      clearRunReplyDraft(run.id);
       setPick({});
       followTail.current = true;
       await reload();
@@ -552,7 +579,7 @@ export function NextRunTimeline({
             </span>
           )}
           <h2 className="next-dispatch-run-title">{run.agent} · 本机运行</h2>
-          <span className={`next-run-pill is-${run.state}`}>
+          <span className={`next-run-pill is-${waitingForYou ? "awaiting" : run.state}`}>
             {stateLabel}
             {run.state === "queued" && run.queue_position
               ? ` · 第 ${run.queue_position} 位`
@@ -711,6 +738,14 @@ export function NextRunTimeline({
         {!events.length && (
           <li className="py-3 text-sm text-ink-muted">等待助手的第一条事件…</li>
         )}
+        {(queue.pending.length > 0 || queue.settled.length > 0) && (
+          <li data-feature="DISPATCH-06.02" className="next-dispatch-verify">
+            <NextVerificationRows
+              queue={queue}
+              onView={card ? () => openCard(card.id, { highlight: "progress" }) : undefined}
+            />
+          </li>
+        )}
       </ol>
 
       <form
@@ -721,7 +756,7 @@ export function NextRunTimeline({
           void send();
         }}
       >
-        {run.awaiting_answer && (
+        {(run.awaiting_answer || waitingForYou) && (
           <p className="next-dispatch-awaiting">
             助手在等你回答，回答后它会继续。
           </p>
@@ -788,10 +823,11 @@ export function NextRunTimeline({
         </div>
         <textarea
           rows={2}
+          ref={composerRef}
           aria-label="追加一句话"
           className="next-dispatch-textarea"
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => { setDraft(event.target.value); if (sendError) setSendError(""); }}
           onKeyDown={onComposerKeyDown}
           onCompositionStart={() => {
             composing.current = true;
@@ -800,13 +836,21 @@ export function NextRunTimeline({
             composing.current = false;
           }}
           placeholder={
-            run.state === "running"
-              ? run.awaiting_answer
-                ? "回答助手的提问"
-                : "给运行中的助手补一句话"
-              : "发一句话让助手接着做"
+            run.awaiting_answer || waitingForYou
+              ? "回答助手的提问"
+              : run.state === "running"
+                ? "给运行中的助手补一句话"
+                : "发一句话让助手接着做"
           }
         />
+        {sendError && (
+          <div role="alert" className="next-dispatch-send-error">
+            <span>{sendError}</span>
+            <NextButton type="button" size="sm" variant="secondary" disabled={sendDisabled} onClick={() => void send()}>
+              重试
+            </NextButton>
+          </div>
+        )}
         <div className="next-dispatch-composer-footer">
           <span className="next-dispatch-pending-note">Enter 发送，Shift+Enter 换行</span>
           {sendDisabled && (

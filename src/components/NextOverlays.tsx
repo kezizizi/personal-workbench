@@ -4,7 +4,7 @@ import { CircleHelp, RefreshCw, Send } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { api } from "@/lib/api";
-import type { AgentEvent, AssistantProposal, ChatMessage, VerificationItem } from "@/lib/apiTypes";
+import type { AgentEvent, AssistantProposal, ChatMessage } from "@/lib/apiTypes";
 import type { Overview } from "@/lib/model";
 import { paletteShortcuts, readPaletteContext, readSettingsTab } from "@/lib/paletteContext";
 import { useRuns } from "@/hooks/useRuns";
@@ -21,6 +21,7 @@ function openQuestion(events: AgentEvent[]): string {
 import { NextProposal } from "./NextInboxSuggestions";
 import { InboxTag } from "./NextInboxParts";
 import { NextButton, NextDisabledReason, NextEmpty, NextNotice } from "./next-ui";
+import { NextVerificationRows, useVerificationQueue } from "./NextVerificationList";
 
 /** 助手与简报的 Markdown：只换样式，渲染规则与旧版一致（外链新窗口打开）。 */
 export function NextMarkdown({ content }: { content: string }) {
@@ -242,22 +243,21 @@ function NextRunBoard({ cardId, refresh, viewResult }: { cardId: string; refresh
   const { runs, events, reload } = useRuns(selected);
   const run = useMemo(() => runs.filter(item => item.card_id === cardId && isMainRun(item))[0], [runs, cardId]);
   const [answer, setAnswer] = useState("");
-  const [pending, setPending] = useState<VerificationItem[]>([]);
-  const [reasons, setReasons] = useState<Record<string, string>>({});
   const action = useAction();
   const question = run ? run.open_question || openQuestion(events as AgentEvent[]) : "";
   const finished = !!run && run.state !== "running";
   const conclusion = useMemo(() => [...events].reverse().find(event => event.kind === "turn_ended")?.text || "", [events]);
 
   useEffect(() => { setSelected(run?.id ?? ""); }, [run?.id]);
-  useEffect(() => {
-    let cancelled = false;
-    // 卡片页提示条数的是本卡全部待核验，这里列同一批，数目对得上；运行没结束时也要能确认。
-    api.inbox("pending", "verification").then(({ items }) => {
-      if (!cancelled) setPending((items as VerificationItem[]).filter(item => item.card?.id === cardId || (!!run && item.verification.dispatch_id === run.id)));
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [run?.id, run?.updated_at, cardId]);
+  // 卡片页提示条数的是本卡全部待核验，这里列同一批，数目对得上；运行没结束时也要能确认。
+  const queue = useVerificationQueue({
+    match: item => item.card?.id === cardId || (!!run && item.verification.dispatch_id === run.id),
+    refreshKey: `${run?.id}|${run?.updated_at}|${cardId}`,
+    refresh,
+    // 确认后带着「看结果」的意图回卡片页：展开进展记录并高亮新加的那条。
+    onSettled: (command, left) => { if (command === "confirm" && !left) viewResult?.(cardId); },
+  });
+  const pending = queue.pending;
 
   // 没有内置运行（Orca、MCP 等回写）时，待核验仍要能在这里确认。
   if (!run && !pending.length) return null;
@@ -268,18 +268,6 @@ function NextRunBoard({ cardId, refresh, viewResult }: { cardId: string; refresh
     setAnswer("");
     await reload();
   });
-  const settle = (item: VerificationItem, command: "confirm" | "return") => action.run(async () => {
-    const reason = reasons[item.id]?.trim() || undefined;
-    const [result] = (await api.inboxVerifications({ action: command, items: [
-      { id: item.id, expected_revision: item.verification.revision, ...(command === "return" ? { reason } : {}) }] })).results;
-    if (!result.ok) throw new Error(result.error || "处理失败");
-    const left = pending.filter(row => row.id !== item.id);
-    setPending(left);
-    await refresh();
-    // 确认后带着「看结果」的意图回卡片页：展开进展记录并高亮新加的那条。
-    if (command === "confirm" && !left.length) viewResult?.(cardId);
-  });
-
   return <section aria-label="派单进展" data-feature="SHELL-04.07" className="nov-card">
     <div className="nov-row">
       <h3 className="nov-card-title">{run ? `最近一次派单 · ${run.agent}` : "助手回写"}</h3>
@@ -291,21 +279,10 @@ function NextRunBoard({ cardId, refresh, viewResult }: { cardId: string; refresh
       <textarea rows={2} aria-label="回答助手的提问" className="next-field-textarea" value={answer} onChange={event => setAnswer(event.target.value)} placeholder="回答会直接送到助手" />
       <NextButton variant="primary" size="sm" className="nov-self-end" disabled={action.busy || !answer.trim()} onClick={() => void reply()}>送达助手</NextButton>
     </div>}
-    {(finished && !question || pending.length > 0) && <div className="nov-stack" role="group" aria-label="派单结果">
+    {(finished && !question || pending.length > 0 || queue.settled.length > 0) && <div className="nov-stack" role="group" aria-label="派单结果">
       {finished && !question && run?.error && <NextNotice tone="danger">{run.error}</NextNotice>}
       {finished && !question && <p className="nov-turn-text">{conclusion || "助手没有给出结论。"}</p>}
-      {pending.length > 0 ? <div className="nov-stack">
-        <span className="nov-hint">待核验进展（{pending.length}）：助手回写的内容确认后才会写进卡片</span>
-        {pending.map(item => <div key={item.id} className="nov-sub">
-          <p className="nov-turn-text">{item.title}</p>
-          <textarea rows={1} aria-label="退回原因" className="next-field-textarea" value={reasons[item.id] ?? ""} placeholder="退回时写明原因（可不填）"
-            onChange={event => setReasons(current => ({ ...current, [item.id]: event.target.value }))} />
-          <div className="nov-row nov-end">
-            <NextButton size="sm" variant="ghost" disabled={action.busy} onClick={() => void settle(item, "return")}>退回</NextButton>
-            <NextButton size="sm" variant="primary" disabled={action.busy} onClick={() => void settle(item, "confirm")}>确认</NextButton>
-          </div>
-        </div>)}
-      </div> : <p className="nov-hint">这次派单没有待核验的进展。</p>}
+      {pending.length > 0 || queue.settled.length > 0 ? <NextVerificationRows queue={queue} /> : <p className="nov-hint">这次派单没有待核验的进展。</p>}
     </div>}
   </section>;
 }

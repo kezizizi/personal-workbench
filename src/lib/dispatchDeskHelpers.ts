@@ -170,3 +170,27 @@ export function groupTimeline(events: AgentEvent[], runActive: boolean): Timelin
   }
   return items;
 }
+
+/**
+ * 还没回答的助手提问：事件里最后一个提问之后用户没再说过话。事件没读到时退回运行记录里的 `open_question`
+ * （后端在回答或再来一轮时会清掉它，运行结束并不会清）。
+ */
+export function pendingQuestion(run: Pick<AgentRun, "open_question">, events?: AgentEvent[]): string {
+  if (events?.length) {
+    for (let index = events.length - 1; index >= 0; index--) {
+      if (events[index].kind === "user_message") return "";
+      if (events[index].kind === "question") return events[index].text || "";
+    }
+  }
+  return run.open_question || "";
+}
+
+/** 运行已经结束（done），但最后还有一个没回答的提问：这时不能写「已完成」。 */
+export function awaitingAnswer(run: Pick<AgentRun, "state" | "open_question">, events?: AgentEvent[]): boolean {
+  return run.state === "done" && Boolean(pendingQuestion(run, events));
+}
+
+/** 运行状态的显示文字：等你回答优先于已完成。 */
+export function runStateLabel(run: Pick<AgentRun, "state" | "open_question">, events?: AgentEvent[]): string {
+  return awaitingAnswer(run, events) ? "等你回答" : runStateLabels[run.state] || "状态未知";
+}

@@ -23,22 +23,23 @@ def task(t):
     t.steps.append(("—", "助手回写已登记；以下量确认路径"))
     base = dict(t.n)
     t.pg.reload(); signals(t, "派单工作台（刷新后）")
-    # 路径一：命令面板（卡片页）
-    t.click("button", "回行动卡派单"); t.pg.wait_for_timeout(1000)
-    signals(t, "卡片页")
-    t.click("button", re.compile("条回写待核验"), note="卡片页提示条"); t.pg.wait_for_timeout(1500)
-    open(str(OUT) + "/B2L-palette.txt", "w", encoding="utf-8").write(t.pg.get_by_role("dialog").first.aria_snapshot() if t.pg.get_by_role("dialog").count() else "")
-    t.shot("palette")
-    confirm = t.pg.get_by_role("dialog").get_by_role("button", name=re.compile("^确认"))
-    t.steps.append(("观察", "命令面板里有确认按钮=" + str(confirm.count())))
+    # 改后：在派单台时间线末尾就地确认，不切页
+    tl = t.pg.get_by_role("region", name=re.compile("运行时间线")).first
+    confirm = tl.get_by_role("button", name="确认", exact=True)
+    t.steps.append(("观察", "时间线末尾有确认按钮=" + str(confirm.count())))
+    t.shot("timeline-verify")
     if confirm.count():
         t.decide("回写可信吗")
-        confirm.first.click(); t.n["click"] += 1; t.steps.append(("点", "命令面板·确认")); t.pg.wait_for_timeout(1200)
-        t.press("Escape")
+        confirm.first.click(); t.n["click"] += 1; t.steps.append(("点", "时间线·确认")); t.pg.wait_for_timeout(1200)
+        applied = tl.get_by_text("已应用到行动卡").count()
+        t.steps.append(("观察", f"确认后原地显示「已应用到行动卡」={applied}"))
+        t.shot("timeline-applied")
+        t.click("button", "查看", exact=True, note="跳到卡片并高亮进展")
+        t.pg.wait_for_timeout(1200)
         vis = t.pg.get_by_text(PROG).first.is_visible() if t.pg.get_by_text(PROG).count() else False
-        t.steps.append(("观察", f"关掉面板后回写首屏可见={vis}"))
-    return {"via_palette": {k: t.n[k] - base[k] for k in t.n},
+        t.steps.append(("观察", f"点「查看」后回写首屏可见={vis}"))
+    return {"after_report": {k: t.n[k] - base[k] for k in t.n},
             "verif": db_rows("select state, json_extract(body,'$.dispatch_id') from verifications where json_extract(body,'$.session_id')='sess-ux'")}
 if __name__ == "__main__":
     reset(); r = run(task, "B2L")
-    print(json.dumps([s for s in r["steps"] if s[0] in ("观察", "点", "决定")][-12:], ensure_ascii=False, indent=1), r.get("via_palette"), r.get("verif"), r.get("error", ""))
+    print(json.dumps([s for s in r["steps"] if s[0] in ("观察", "点", "决定")][-12:], ensure_ascii=False, indent=1), r.get("after_report"), r.get("verif"), r.get("error", ""))
