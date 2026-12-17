@@ -196,6 +196,7 @@ export const api = {
   wechatBackfill: (action: "start" | "dismiss", signal?: AbortSignal) => apiPost<ApiResult>("/api/wechat/backfill", { action }, signal),
   cancelAnalysis: (body: { job_id: string }, signal?: AbortSignal) => apiPost<Job<Analysis>>("/api/wechat/analyze/cancel", body, signal),
   analysisJob: (id: string, signal?: AbortSignal) => apiGet<Job<Analysis>>(`/api/wechat/jobs/${id}`, signal),
+  cancelCollection: (body: { job_id: string }, signal?: AbortSignal) => apiPost<Job<Collection>>("/api/wechat/collect/cancel", body, signal),
   collectionJob: (id: string, signal?: AbortSignal) => apiGet<Job<Collection>>(`/api/wechat/jobs/${id}`, signal),
   dispatchHistory: (filters: { project_id: string; limit?: string }, signal?: AbortSignal) =>
     apiGet<{ items: DispatchRecord[] }>(`/api/dispatch/history?${new URLSearchParams(filters)}`, signal),

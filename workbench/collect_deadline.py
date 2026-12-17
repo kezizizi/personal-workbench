@@ -13,8 +13,25 @@ TIMEOUT_ERROR_CODE = "wechat_collect_timeout"
 TIMEOUT_DETAIL = "微信采集超过 30 分钟执行期限，本轮采集已中止。"
 
 
+CANCEL_ERROR_CODE = "wechat_collect_cancelled"
+CANCEL_DETAIL = "已取消采集，本轮没有推进采集进度。"
+# 手动采集任务的取消信号；只在采集任务线程里设置，其他调用方为 None，行为不变。
+cancel_event = ContextVar("wechat_collect_cancel", default=None)
+_CANCEL_POLL_SECONDS = 0.25
+
+
 class CollectionTimeout(BaseException):
     """Unwind collection even through best-effort stages that catch Exception."""
+
+    error_code = TIMEOUT_ERROR_CODE
+    detail = TIMEOUT_DETAIL
+
+
+class CollectionCancelled(CollectionTimeout):
+    """The user cancelled this run; unwinds exactly like a timeout so every stage stops."""
+
+    error_code = CANCEL_ERROR_CODE
+    detail = CANCEL_DETAIL
 
 
 def checkpoint():
@@ -22,6 +39,9 @@ def checkpoint():
 
 
 def remaining(timeout):
+    cancel = cancel_event.get()
+    if cancel is not None and cancel.is_set():
+        raise CollectionCancelled(CANCEL_DETAIL)
     end = deadline.get()
     if end is None:
         return timeout
@@ -68,7 +88,10 @@ def wait_bounded(wait_once, timeout=math.inf):
             checkpoint()
             return False
         budget = remaining(left)
-        if wait_once(clock.slice(budget)):
+        slice_seconds = clock.slice(budget)
+        if cancel_event.get() is not None:
+            slice_seconds = min(slice_seconds, _CANCEL_POLL_SECONDS)
+        if wait_once(slice_seconds):
             return True
 
 

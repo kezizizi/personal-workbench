@@ -17,7 +17,7 @@ export function NextInboxPage({ overview, setup, candidateMessage, refresh, open
   const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState("");
   const [ignoreReasons, setIgnoreReasons] = useState<Record<string, string>>({});
-  const { state, type, items, types, selected, action, picked, scopePicked, pickable, scopeItems } = inbox;
+  const { state, type, items, types, selected, action, picked, scopePicked, pickable, scopeItems, receiptLink } = inbox;
   const pendingTotal = types.reduce((sum, row) => sum + row.count, 0);
   const filters = visibleTypes(types, state, inbox.handledTypes, type);
   const timeZone = overview.time_zone;
@@ -92,7 +92,11 @@ export function NextInboxPage({ overview, setup, candidateMessage, refresh, open
 
     <div id="next-inbox-panel" role="tabpanel" aria-labelledby={`next-tab-${state}`} className="next-inbox-queue">
       {state === "pending" && inbox.backfill && <NextBackfill status={inbox.backfill} busy={busy} run={command => void inbox.backfillCommand(command)} />}
-      {inbox.receipt && <NextNotice tone="success" aria-label="操作回执">{inbox.receipt}</NextNotice>}
+      {inbox.receipt && <NextNotice tone="success" aria-label="操作回执" action={receiptLink && <NextButton size="sm" onClick={() => {
+        if (receiptLink.kind === "entry") openEntry(receiptLink.id);
+        else if (receiptLink.kind === "card") openCard(receiptLink.id, { highlight: "progress" });
+        else inbox.setState("handled");
+      }}>{receiptLink.kind === "handled" ? "到已处理查看" : "查看"}</NextButton>}>{inbox.receipt}</NextNotice>}
       {(inbox.loadError || action.error) && <NextNotice tone="danger" action={inbox.loadError ? <NextButton size="sm" onClick={inbox.retry}>重试</NextButton> : undefined}>
         {inbox.loadError || action.error}</NextNotice>}
       {items && !items.length && !inbox.loadError && (state === "pending"

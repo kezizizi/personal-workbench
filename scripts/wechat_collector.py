@@ -369,6 +369,9 @@ def main() -> int:
             payload["locked"] = True
             payload["total_messages"] = 0
         print(json.dumps(payload, ensure_ascii=False))
+    elif result.code == 130:
+        print(json.dumps({"ok": False, "error": result.error,
+                          "error_code": runtime.CANCEL_ERROR_CODE}, ensure_ascii=False))
     elif result.code == 124:
         print(json.dumps({"ok": False, "error": result.error,
                           "error_code": runtime.TIMEOUT_ERROR_CODE}, ensure_ascii=False))

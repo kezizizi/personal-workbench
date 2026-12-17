@@ -17,7 +17,9 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from collect_deadline import CollectionTimeout, TIMEOUT_DETAIL, TIMEOUT_ERROR_CODE, checkpoint, deadline
+from collect_deadline import (
+    CANCEL_DETAIL, CANCEL_ERROR_CODE, CollectionCancelled, CollectionTimeout, TIMEOUT_DETAIL, TIMEOUT_ERROR_CODE, cancel_event, checkpoint, deadline,
+)
 from config import DATA_DIR, RUNTIME_DIR, WECHAT_DIR
 from config import _expand_path, resolve_wechat_child
 from storage import atomic_write_json, load_json, safe_wechat_file
@@ -218,6 +220,8 @@ def run_collection(trigger, config_path, inbox, preferences, collect, *,
             if on_result is not None:
                 on_result(result)
         return result
+    except CollectionCancelled:
+        return CollectionResult(130, error=CANCEL_DETAIL)
     except CollectionTimeout:
         return CollectionResult(124, error=TIMEOUT_DETAIL)
     finally:
@@ -334,11 +338,11 @@ def track(trigger, *, private=(), run_id=None):
         begin("prepare")
         yield
         checkpoint()
-    except CollectionTimeout:
+    except CollectionTimeout as exc:
         if run.data["stages"]:
-            run.stage.update(state="interrupted", error_code=TIMEOUT_ERROR_CODE, error_detail=TIMEOUT_DETAIL)
+            run.stage.update(state="interrupted", error_code=exc.error_code, error_detail=exc.detail)
             run.event("stage_finished", **run.stage)
-        run.data.update(state="interrupted", error_code=TIMEOUT_ERROR_CODE, error_detail=TIMEOUT_DETAIL)
+        run.data.update(state="interrupted", error_code=exc.error_code, error_detail=exc.detail)
         raise
     except BaseException as exc:
         if run.data["stages"]:
@@ -347,6 +351,8 @@ def track(trigger, *, private=(), run_id=None):
         raise
     finally:
         deadline.reset(budget)
+        # 记录终态是收尾，不能再被已发出的取消信号打断。
+        unarmed = cancel_event.set(None)
         try:
             run.end_stage()
             failed = next((row for row in reversed(run.data["stages"])
@@ -369,6 +375,7 @@ def track(trigger, *, private=(), run_id=None):
                 logging.getLogger(__name__).warning("WeChat collection %s status write failed: %s",
                                                    run_id, redact_error(exc))
         finally:
+            cancel_event.reset(unarmed)
             _ACTIVE_RUN_IDS.remove(run_id)
             _CURRENT.reset(token)
             private_values.reset(privacy)
@@ -570,7 +577,7 @@ def _timestamp(seconds):
 
 
 def _error_fields(row, private):
-    codes = {f"{stage}_failed" for stage in STAGES} | {TIMEOUT_ERROR_CODE}
+    codes = {f"{stage}_failed" for stage in STAGES} | {TIMEOUT_ERROR_CODE, CANCEL_ERROR_CODE}
     code = row.get("error_code")
     return {"error_code": code if isinstance(code, str) and code in codes else None,
             "error_detail": redact_error(row.get("error_detail"), private=private) or None}

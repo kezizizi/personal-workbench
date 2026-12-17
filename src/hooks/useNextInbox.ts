@@ -5,11 +5,16 @@ import type {
 } from "@/lib/apiTypes";
 import { api } from "@/lib/api";
 import { publishInboxSelection } from "@/lib/paletteContext";
-import { initialDraft, landingOf, openStatuses, type Draft } from "@/lib/nextInbox";
+import { confirmReceipt, draftHasEdits, initialDraft, landingOf, openStatuses, parseStoredDrafts, pruneDrafts, type Draft, type ReceiptLink } from "@/lib/nextInbox";
 import { useAction } from "@/components/shared";
 import type { Overview } from "@/lib/model";
 
 export type InboxState = "pending" | "handled";
+
+const DRAFT_KEY = "workbench-inbox-drafts";
+const readDrafts = (): Record<string, Draft> => {
+  try { return parseStoredDrafts(localStorage.getItem(DRAFT_KEY)); } catch { return {}; }
+};
 
 /** 新版收件箱的数据与动作：沿用旧版的接口、轮询与回执逻辑，界面由 NextInbox 负责。 */
 export function useNextInbox(overview: Overview | undefined, initialMessage: string, refresh: () => Promise<void>) {
@@ -18,10 +23,11 @@ export function useNextInbox(overview: Overview | undefined, initialMessage: str
   const [items, setItems] = useState<InboxItem[]>();
   const [types, setTypes] = useState<InboxTypeCount[]>([]);
   const [handledTypes, setHandledTypes] = useState<string[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(readDrafts);
   const [selected, setSelected] = useState<string[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [receipt, setReceipt] = useState(initialMessage);
+  const [receiptState, setReceiptState] = useState<{ text: string; link?: ReceiptLink }>({ text: initialMessage });
+  const setReceipt = useCallback((text: string, link?: ReceiptLink) => setReceiptState({ text, link }), []);
   const [agentNames, setAgentNames] = useState<string[]>([]);
   const [loadError, setLoadError] = useState("");
   const [backfill, setBackfill] = useState<BackfillStatus>();
@@ -38,6 +44,10 @@ export function useNextInbox(overview: Overview | undefined, initialMessage: str
     setBackfill(response.backfill);
     if (state === "handled" && !type) setHandledTypes([...new Set(response.items.map(item => item.type))]);
     setSelected(current => current.filter(id => response.items.some(item => item.id === id)));
+    if (state === "pending" && !type) { // 已不在待处理里的候选，本机草稿一并清掉
+      const pendingIds = response.items.filter(item => item.type === "candidate").map(item => item.id);
+      setDrafts(current => Object.keys(current).every(id => pendingIds.includes(id)) ? current : pruneDrafts(current, pendingIds));
+    }
   }, [state, type]);
 
   const retry = useCallback(() => {
@@ -61,6 +71,14 @@ export function useNextInbox(overview: Overview | undefined, initialMessage: str
     return () => window.clearInterval(timer);
   }, [backfillRunning, reload]);
 
+  useEffect(() => { // 候选里改过的字段存在本机：切页、刷新后回来还在，确认或忽略后清掉
+    try {
+      const kept = Object.fromEntries(Object.entries(drafts).filter(([, draft]) => draftHasEdits(draft)));
+      if (Object.keys(kept).length) localStorage.setItem(DRAFT_KEY, JSON.stringify(kept));
+      else localStorage.removeItem(DRAFT_KEY);
+    } catch { /* 本机存储不可用时只是不保留草稿 */ }
+  }, [drafts]);
+
   useEffect(() => { // 命令面板提问时附带收件箱里选中的条目
     publishInboxSelection(selected);
     return () => publishInboxSelection(undefined);
@@ -73,6 +91,7 @@ export function useNextInbox(overview: Overview | undefined, initialMessage: str
   const setField = (item: CandidateItem, key: string, value: string) => change(item, { fields: { ...draftOf(item).fields, [key]: value } });
   const setSelection = (id: string, checked: boolean) => setSelected(current => checked ? [...current.filter(item => item !== id), id] : current.filter(item => item !== id));
 
+  const dropDrafts = (ids: string[]) => setDrafts(current => pruneDrafts(current, Object.keys(current).filter(id => !ids.includes(id))));
   const noteResult = (id: string, result: { ok: boolean; error?: string }) =>
     setErrors(current => ({ ...current, [id]: result.ok ? "" : result.error || "处理失败" }));
   const finish = async (alsoRefresh = true) => { await reload(); if (alsoRefresh) await refresh(); };
@@ -145,8 +164,17 @@ export function useNextInbox(overview: Overview | undefined, initialMessage: str
         for (const result of results) { if (result.ok) delete next[result.id]; else next[result.id] = result.error || "处理失败"; }
         return next;
       });
-      const verb = command === "confirm" ? "已确认" : command === "ignore" ? "已忽略" : "已恢复";
-      setReceipt(`${verb} ${results.length - failed.length} 项${failed.length ? `，${failed.length} 项未处理，原因见各条目` : ""}`);
+      if (command !== "restore") dropDrafts(results.filter(result => result.ok).map(result => result.id));
+      if (command === "confirm") {
+        const receipt = confirmReceipt(results, {
+          titleOf: id => { const target = targets.find(item => item.id === id); return target ? draftOf(target).fields.title || target.candidate.summary : ""; },
+          cardNameOf: id => overview?.projects.find(card => card.id === id)?.name,
+        });
+        setReceipt(receipt.text, receipt.link);
+      } else {
+        const verb = command === "ignore" ? "已忽略" : "已恢复";
+        setReceipt(`${verb} ${results.length - failed.length} 项${failed.length ? `，${failed.length} 项未处理，原因见各条目` : ""}`);
+      }
       await finish();
     });
   }
@@ -166,7 +194,7 @@ export function useNextInbox(overview: Overview | undefined, initialMessage: str
   const pickable = (items || []).filter((item): item is CandidateItem => item.type === "candidate" && item.state === "pending");
   return {
     state, setState: (next: InboxState) => { setState(next); setType(""); setItems(undefined); setSelected([]); },
-    type, setType, items, types, handledTypes, selected, setSelected, setSelection, errors, receipt, setReceipt, agentNames,
+    type, setType, items, types, handledTypes, selected, setSelected, setSelection, errors, receipt: receiptState.text, receiptLink: receiptState.link, setReceipt, agentNames,
     loadError, backfill, action, retry, categories, cards, draftOf, change, setField,
     answerProposal, startReview, startLearningReview, answerSuggestion, answerPreference, submitVerification, submit, decideScopes, backfillCommand,
     scopeItems, pickable, picked: pickable.filter(item => selected.includes(item.id)),

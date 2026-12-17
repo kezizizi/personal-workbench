@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   collectionResultLine, currentStageSentence, mergeCollectRows, failureSentence, formatMoment, friendlyWechatError, lastRunLine, overallPercent,
-  sourceLabel, stalledHint, toolLabel, visibleTypes,
+  sourceLabel, stalledHint, toolLabel, visibleTypes, confirmButtonLabel, confirmReceipt, draftHasEdits, parseStoredDrafts, pruneDrafts,
 } from "./nextInbox.ts";
 
 const run = (patch = {}) => ({ state: "running", stage: "history", elapsed_seconds: 12, stages: [], ...patch });
@@ -95,4 +95,42 @@ test("配对：共享进度的无归档轮次不抢归档；同分钟短轮次�
   assert.equal(mergeCollectRows(two, logs).find(row => row.log)?.run?.run_id, "b");
   // 没有轮次数据时归档仍然成行
   assert.equal(mergeCollectRows([], logs).length, 1);
+});
+
+const blankDraft = (patch = {}) => ({ action: "", cardId: "", fields: {}, dropped: [], ...patch });
+
+test("确认按钮写出落地方式和目标卡名，卡名太长就截断", () => {
+  assert.equal(confirmButtonLabel(blankDraft()), "确认");
+  assert.equal(confirmButtonLabel(blankDraft({ action: "entry" })), "确认：建为日程");
+  assert.equal(confirmButtonLabel(blankDraft({ action: "append" })), "确认：追加到某张卡");
+  assert.equal(confirmButtonLabel(blankDraft({ action: "append", cardId: "p1" }), "整理季度产品路线图"), "确认：追加到「整理季度产品路线图」");
+  assert.equal(confirmButtonLabel(blankDraft({ action: "append", cardId: "p1" }), "把全部年度规划材料整理成一份汇总报告"), "确认：追加到「把全部年度规划材料整理成…」");
+});
+
+test("确认后的回执写明去向并带链接", () => {
+  const ok = (id, kind, target) => ({ id, ok: true, result: { kind, id: target, card_id: target } });
+  assert.deepEqual(confirmReceipt([ok("c1", "entry", "e1")], { titleOf: () => "周五组会", cardNameOf: () => undefined }),
+    { text: "已建为日程「周五组会」", link: { kind: "entry", id: "e1" } });
+  assert.deepEqual(confirmReceipt([ok("c2", "append", "p1")], { titleOf: () => "补充说明", cardNameOf: id => id === "p1" ? "整理季度产品路线图" : undefined }),
+    { text: "已追加到「整理季度产品路线图」", link: { kind: "card", id: "p1" } });
+  assert.deepEqual(confirmReceipt([ok("c1", "entry", "e1"), ok("c2", "append", "p1")], { titleOf: () => "", cardNameOf: () => undefined }),
+    { text: "已确认 2 项", link: { kind: "handled" } });
+  const failed = confirmReceipt([ok("c1", "entry", "e1"), { id: "c2", ok: false, error: "已被处理" }], { titleOf: () => "", cardNameOf: () => undefined });
+  assert.equal(failed.text, "已确认 1 项，1 项未处理，原因见各条目");
+  assert.deepEqual(failed.link, { kind: "handled" });
+  assert.deepEqual(confirmReceipt([{ id: "c1", ok: false, error: "x" }], { titleOf: () => "", cardNameOf: () => undefined }),
+    { text: "已确认 0 项，1 项未处理，原因见各条目" });
+});
+
+test("候选编辑草稿：只有改过字段才算有改动，存取时丢弃坏数据与已不在待处理里的条目", () => {
+  assert.equal(draftHasEdits(blankDraft({ action: "entry" })), false);
+  assert.equal(draftHasEdits(blankDraft({ fields: { title: "新标题" } })), true);
+  assert.equal(draftHasEdits(blankDraft({ progress: "补充" })), true);
+  assert.equal(draftHasEdits(blankDraft({ dropped: ["a.txt"] })), true);
+  assert.deepEqual(parseStoredDrafts("不是 JSON"), {});
+  assert.deepEqual(parseStoredDrafts(null), {});
+  assert.deepEqual(parseStoredDrafts(JSON.stringify({ c1: { action: "entry", cardId: "", fields: { title: "改" }, dropped: [] }, c2: "坏", c3: { action: "x" } })),
+    { c1: { action: "entry", cardId: "", fields: { title: "改" }, dropped: [] } });
+  const drafts = { c1: blankDraft({ fields: { title: "a" } }), c2: blankDraft({ fields: { title: "b" } }), c3: blankDraft() };
+  assert.deepEqual(Object.keys(pruneDrafts(drafts, ["c2"])), ["c2"]);
 });

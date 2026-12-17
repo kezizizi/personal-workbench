@@ -229,6 +229,9 @@ def _collect_wechat(body: Dict[str, Any], *, require_enabled: bool = False,
             result.run_follow_up("manual", run_wechat_follow_up)
     except Exception as exc:  # noqa: BLE001 - 超时/启动失败也要回结构化错误
         return (500, {"ok": False, "error": f"采集进程启动或执行异常：{onboarding._summarize_wechat_failure(exc)}"})
+    if result.code == 130:
+        return (200, {"ok": False, "status": "cancelled", "error_code": collect_runtime.CANCEL_ERROR_CODE,
+                      "error": collect_runtime.CANCEL_DETAIL, "watermark_advanced": False})
     if result.code == 124:
         return (504, {"ok": False, "error_code": collect_runtime.TIMEOUT_ERROR_CODE,
                       "error": collect_runtime.TIMEOUT_DETAIL})
