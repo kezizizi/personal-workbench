@@ -3,11 +3,11 @@ import json, os, subprocess, sqlite3, sys, time, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-PORT = 19066
+PORT = int(os.environ.get("UX_TASKS_PORT", "19066"))  # 并行的 worker 各用一个端口，不碰 19065
 BASE = f"http://127.0.0.1:{PORT}/#/"
 REPO = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).parent
-OUT = REPO / ".workbench-patrol" / "ux-tasks"  # 不入 git
+OUT = REPO / ".workbench-patrol" / f"ux-tasks-{PORT}"  # 不入 git
 OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "ws").mkdir(exist_ok=True)
 WS_DIR = str((OUT / "ws").resolve())  # 派单用的执行目录（空目录）
@@ -19,7 +19,7 @@ def api(path):
         return json.loads(r.read().decode("utf-8"))
 
 def reset():
-    subprocess.run([sys.executable, "workbench/fixture_instance.py", "--background", "--reset"], cwd=REPO, check=True,
+    subprocess.run([sys.executable, "workbench/fixture_instance.py", "--background", "--reset", "--port", str(PORT)], cwd=REPO, check=True,
                    capture_output=True)
     health = api("/api/health"); assert health.get("mode") == "test", health
 
