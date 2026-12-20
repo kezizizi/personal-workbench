@@ -21,35 +21,15 @@ import {
 import { useAction } from "./shared";
 import { assistantQuotaText } from "@/lib/assistantQuota";
 import { hasAssistantStatus, useAssistantStatus } from "@/hooks/useAssistantStatus";
-import { matchAssistantIcon } from "./NextBoardStatus";
+import { AssistantAvatar, AVAILABILITY_LABELS, normalizeOrcaPath } from "./NextDispatchPanelParts";
 import { NextDispatchSkillField } from "./NextDispatchSkillField";
 import { NextDispatchHistoryList } from "./NextDispatchHistory";
+import { NextDispatchPromptNotes } from "./NextDispatchPromptNotes";
+import { NextDispatchWorkdir } from "./NextDispatchWorkdir";
+import { useDispatchPromptState } from "@/hooks/useDispatchPromptState";
 import { NextButton, NextDisabledReason, NextDisclosure, NextEmpty, NextSegmented, NextSelect, NextSwitch } from "./next-ui";
 
-const AVAILABILITY_LABELS: Record<string, string> = {
-  available: "可用",
-  not_installed: "未安装",
-  unsupported: "未接入",
-  unavailable: "不可用",
-  unknown: "待确认",
-};
-
 const BUILTIN_AGENTS = ["Claude", "Codex", "Antigravity", "DeepSeek"];
-
-const normalizeOrcaPath = (path: string) => {
-  const normalized = path.trim().replaceAll("\\", "/").replace(/\/+$/, "");
-  return /^(?:[a-z]:|\/\/)/i.test(normalized) ? normalized.toLowerCase() : normalized;
-};
-
-function AssistantAvatar({ name }: { name: string }) {
-  const icon = matchAssistantIcon(name);
-  if (!icon) return null;
-  return (
-    <span className="next-dp-avatar" aria-hidden="true">
-      <img src={icon.src} alt="" className={icon.boosted ? "is-boosted" : undefined} />
-    </span>
-  );
-}
 
 export function NextDispatchPanel({
   card,
@@ -62,6 +42,8 @@ export function NextDispatchPanel({
   localSkills = [],
   dispatchRevision,
   beforeDispatch,
+  onWorkspaceDirChange,
+  onPickWorkspace,
   onApplyGeneratedBrief,
   openRun,
   openDesk,
@@ -78,6 +60,8 @@ export function NextDispatchPanel({
   localSkills?: LocalSkill[];
   dispatchRevision: number;
   beforeDispatch: () => Promise<void>;
+  onWorkspaceDirChange: (value: string) => void;
+  onPickWorkspace: () => Promise<string>;
   onApplyGeneratedBrief: (fields: { goal: string; completion_criteria: string }) => void;
   openRun: (runId: string) => void;
   openDesk: () => void;
@@ -314,7 +298,7 @@ export function NextDispatchPanel({
     leadAgent,
     manualSkills,
     options,
-    orca ? orcaDirectory : card.workspace_dir,
+    orca ? orcaDirectory : null, // 本机只改执行目录不作废指令
     card.attachments,
     card.name,
     card.next_schedule?.due_at || card.next_schedule?.start_at,
@@ -390,6 +374,9 @@ export function NextDispatchPanel({
   ];
 
   const needsGenerate = !prompt.trim() || !draft.evidence || promptScope !== scopeKey;
+  const promptState = useDispatchPromptState({
+    cardId: card.id, draft, orca, dir: card.workspace_dir || "", goal: cardGoal.trim(), criteria: cardCriteria.trim(),
+  });
 
   // 多助手时后端只使用主导助手的模型与推理强度，只为它显示和校验。
   const optionTargets = multi ? targets.filter((target) => target.name === leadAgent) : displayTargets;
@@ -424,7 +411,7 @@ export function NextDispatchPanel({
         return "请选择 Orca 工作区和可用助手";
       }
     } else {
-      if (!card.workspace_dir?.trim()) return "先在右侧填写执行目录";
+      if (!card.workspace_dir?.trim()) return "先填写执行目录";
       if (unsupported) return `${unsupported.name} 暂不支持本机运行`;
     }
     return "";
@@ -467,6 +454,7 @@ export function NextDispatchPanel({
           : card.completion_criteria ?? "";
       return {
         briefPending: true,
+        ...promptState.onGenerated(),
         prompt: result.prompt,
         generatedPrompt: result.prompt,
         goal: briefGoal,
@@ -940,7 +928,7 @@ export function NextDispatchPanel({
             skills={localSkills}
             value={prompt}
             disabled={busy}
-            onChange={(nextPrompt) => update({ prompt: nextPrompt })}
+            onChange={(nextPrompt) => update({ prompt: nextPrompt, undoSnapshot: undefined })}
             onSkill={(value, name) => selectSkill("prompt", value, name)}
           />
           <p className="next-muted-xs">
@@ -1021,6 +1009,7 @@ export function NextDispatchPanel({
           </div>
         </NextDisclosure>
 
+      <NextDispatchWorkdir local={!orca} value={card.workspace_dir || ""} onChange={onWorkspaceDirChange} onPick={onPickWorkspace} />
       {/* 主按钮行：生成指令 / 发给助手 / 发送到 Orca + 用模型润色指令 + 重新生成/取消生成 */}
       <div className="next-dp-actions-bar">
         <NextButton
@@ -1080,9 +1069,13 @@ export function NextDispatchPanel({
         )}
       </div>
 
-      {prompt && promptScope !== scopeKey && (
-        <div className="next-dp-notice-info">派单条件已变更，点击「生成指令」更新提示词。</div>
-      )}
+      <NextDispatchPromptNotes
+        hasPrompt={Boolean(prompt)}
+        conditionsChanged={promptScope !== scopeKey}
+        handEdited={promptState.handEdited}
+        hasUndo={promptState.hasUndo}
+        onUndo={promptState.undo}
+      />
       {adapterError && <div className="next-dp-notice-error">{adapterError}</div>}
       {draft.notice && <div className="next-dp-notice-info">{draft.notice}</div>}
       {(action.error || draft.error || notice) && (

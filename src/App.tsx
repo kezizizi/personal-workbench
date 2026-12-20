@@ -273,7 +273,7 @@ export function App() {
           openSettings={() => go(routeHash({ region: "settings", tab: "messages" }))} headerSlot={inboxHeaderSlot} />;
       case "dispatch":
         return <NextDispatchDesk projects={overview.projects} agents={overview.agent_catalog} cardId={route.cardId || ""} runId={route.runId || ""}
-          open={openDesk} openCard={openCard} />;
+          open={openDesk} openCard={openCard} refresh={() => refresh()} />;
       case "settings":
         return <NextSettings setup={setup} refresh={refresh} tab={route.tab} />;
     }

@@ -146,7 +146,7 @@ def run_suite():
                     status=200,
                     content_type="application/json",
                     body=json.dumps({
-                        "prompt": "一、核心目标\n- 目标：完成新版派单面板\n- 完成标准：全部契约测试通过\n- 截止时间：今天\n\n二、执行要求\n请按规范实现。",
+                        "prompt": "一、核心目标\n- 目标：完成新版派单面板\n- 完成标准：全部契约测试通过\n- 截止时间：今天\n\n二、执行要求\n请按规范实现。\n\n四、执行目录、工具与回写、权限\n- 执行目录：未设置",
                         "brief": {
                             "goal": "完成新版派单面板",
                             "completion_criteria": "全部契约测试通过",
@@ -289,6 +289,46 @@ def run_suite():
             expect(leave_dialog).to_be_visible()
             leave_dialog.get_by_role("button", name="留在这里").click()
             expect(leave_dialog).to_be_hidden()
+
+            # DISPATCH-06.03: 手改提示词后只改执行目录 —— 指令不作废，只替换「执行目录：」那一行，手改保留
+            prompt_box = panel.get_by_role("textbox", name="派单提示词")
+            prompt_box.fill(prompt_box.input_value() + "\n我手改的一句")
+            # 没有条件变化时，不常驻「会覆盖」的警告
+            assert panel.get_by_text("重新生成会覆盖你对提示词的修改").count() == 0
+            dir_box = card_root.get_by_role("textbox", name="执行目录").first
+            original_dir = dir_box.input_value()
+            dir_box.fill("D:/ws/new-dir")
+            expect(prompt_box).to_have_value(re.compile(r"- 执行目录：D:/ws/new-dir"))
+            assert "我手改的一句" in prompt_box.input_value()
+            expect(primary_btn).to_contain_text("发给助手")
+            assert panel.get_by_text("派单条件已变更").count() == 0
+            dir_box.fill(original_dir)
+            expect(prompt_box).to_have_value(re.compile(r"- 执行目录：" + re.escape(original_dir)))
+            # DISPATCH-06.01: 缺执行目录时，面板里生成之前就有同一个字段；输入第一个字后输入框不消失，右栏同步
+            dir_box.fill("")
+            workdir = panel.locator("[data-feature='DISPATCH-06.01']")
+            expect(workdir).to_be_visible()
+            workdir_input = workdir.get_by_role("textbox", name="执行目录")
+            workdir_input.fill(original_dir)
+            assert "- 执行目录：未设置" in prompt_box.input_value(), "失焦前不改提示词"
+            workdir_input.blur()
+            expect(workdir).to_be_visible()
+            expect(card_root.get_by_role("textbox", name="执行目录")).to_have_count(2)
+            for box in card_root.get_by_role("textbox", name="执行目录").all():
+                expect(box).to_have_value(original_dir)
+            expect(prompt_box).to_have_value(re.compile(r"- 执行目录：" + re.escape(original_dir)))
+            assert "我手改的一句" in prompt_box.input_value()
+            # 其他条件变了：先说明会覆盖手改，重新生成后给一次「撤回」恢复手改的版本
+            panel.get_by_role("textbox", name="补充交付要求").fill("补一份风险说明")
+            expect(panel.get_by_text("派单条件已变更")).to_contain_text("重新生成会覆盖你对提示词的修改")
+            primary_btn.click()
+            expect(primary_btn).to_contain_text("发给助手")
+            assert "我手改的一句" not in prompt_box.input_value()
+            panel.get_by_role("button", name="撤回，恢复我改的版本").click()
+            assert "我手改的一句" in prompt_box.input_value()
+            assert panel.get_by_role("button", name="撤回，恢复我改的版本").count() == 0
+            assert panel.get_by_text("派单条件已变更").count() == 0
+            assert "- 执行目录：" + original_dir in prompt_box.input_value()
 
             # 5. DISPATCH-01.02: Switch to 交给 Orca -> Orca unavailable state, no "Orca 首发助手" select
             channel_group = panel.locator("[data-feature='DISPATCH-01.02']").first

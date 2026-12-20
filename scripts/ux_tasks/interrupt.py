@@ -88,7 +88,7 @@ def a2(pg, ctx):
 # B1 派单草稿：手改提示词 → 刷新
 def b1(pg, ctx):
     open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.wait_for_timeout(300)
-    pg.get_by_role("textbox", name="执行目录").fill(WS_DIR); pg.wait_for_timeout(300)
+    pg.get_by_role("textbox", name="执行目录").first.fill(WS_DIR); pg.wait_for_timeout(300)
     pg.get_by_role("textbox", name="补充交付要求").fill("[[basic]] 草稿要求"); pg.get_by_role("button", name="生成指令").click(); pg.wait_for_timeout(1500)
     pp = pg.get_by_role("textbox", name="派单提示词"); pp.fill(pp.input_value() + "\n手改的一句"); pg.wait_for_timeout(500)
     pg.reload(); pg.wait_for_timeout(1500)
@@ -98,14 +98,14 @@ def b1(pg, ctx):
     return {"结果": f"刷新后：补充要求={val(pg,'textbox','补充交付要求')!r} 提示词含手改={('手改的一句' in (val(pg,'textbox','派单提示词') or ''))} 执行目录保留={bool(val(pg,'textbox','执行目录'))}"}
 # B2 双击发给助手
 def b2(pg, ctx):
-    open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.get_by_role("textbox", name="执行目录").fill(WS_DIR)
+    open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.get_by_role("textbox", name="执行目录").first.fill(WS_DIR)
     pg.get_by_role("textbox", name="补充交付要求").fill("[[slow]] x"); pg.get_by_role("button", name="生成指令").click(); pg.wait_for_timeout(1500)
     pg.get_by_role("button", name="发给助手").dblclick(); pg.wait_for_timeout(3000)
     n = db_rows("select count(*) from runs where id not like 'run-fixture%'")[0][0]
     return {"结果": f"双击发送后新建运行数={n}"}
 # B3 运行中重启服务
 def b3(pg, ctx):
-    open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.get_by_role("textbox", name="执行目录").fill(WS_DIR)
+    open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.get_by_role("textbox", name="执行目录").first.fill(WS_DIR)
     pg.get_by_role("textbox", name="补充交付要求").fill("[[slow]] x"); pg.get_by_role("button", name="生成指令").click(); pg.wait_for_timeout(1500)
     pg.get_by_role("button", name="发给助手").click(); pg.wait_for_timeout(3000)
     before = db_rows("select state from runs where id not like 'run-fixture%'")
@@ -121,14 +121,14 @@ def b3(pg, ctx):
     return {"结果": f"重启前={before} 重启后={after} 页面不刷新时显示={head!r} 可用按钮={acts}"}
 # C1 回答写了一半 → 刷新
 def c1(pg, ctx):
-    open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.get_by_role("textbox", name="执行目录").fill(WS_DIR)
+    open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.get_by_role("textbox", name="执行目录").first.fill(WS_DIR)
     pg.get_by_role("textbox", name="补充交付要求").fill("[[question]] x"); pg.get_by_role("button", name="生成指令").click(); pg.wait_for_timeout(1500)
     pg.get_by_role("button", name="发给助手").click(); pg.wait_for_timeout(4000)
     pg.get_by_role("textbox", name="追加一句话").fill("写了一半的回答"); pg.reload(); pg.wait_for_timeout(1500)
     return {"结果": f"刷新后追加框={val(pg,'textbox','追加一句话')!r}"}
 # C2 断网时发送回答
 def c2(pg, ctx):
-    open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.get_by_role("textbox", name="执行目录").fill(WS_DIR)
+    open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.get_by_role("textbox", name="执行目录").first.fill(WS_DIR)
     pg.get_by_role("textbox", name="补充交付要求").fill("[[question]] x"); pg.get_by_role("button", name="生成指令").click(); pg.wait_for_timeout(1500)
     pg.get_by_role("button", name="发给助手").click(); pg.wait_for_timeout(4000)
     ctx.set_offline(True)

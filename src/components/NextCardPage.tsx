@@ -393,6 +393,23 @@ function NextCardWorkspace({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
+  // 选择工作区（右栏与派单面板共用）：选中即保存；返回要提示的错误，没有则为空。
+  const pickWorkspace = async (): Promise<string> => {
+    setWorkspaceNotice("");
+    setWorkspaceError("");
+    const result = await api.pickFolder();
+    if (!result.path) {
+      if (result.error) setWorkspaceError(result.error);
+      else setWorkspaceNotice("未选择目录");
+      return result.error || "";
+    }
+    await api.saveProject({ action: "update", id: card.id, workspace_dir: result.path });
+    setEdited(({ workspace_dir: _dropped, ...rest }) => rest);
+    await refresh();
+    setWorkspaceNotice(`已绑定工作区：${result.path}`);
+    return "";
+  };
+
   const beforeDispatch = async () => {
     await ensureSaved();
     await save();
@@ -659,6 +676,8 @@ function NextCardWorkspace({
                     localSkills={overview.skills}
                     dispatchRevision={dispatchRevision}
                     beforeDispatch={beforeDispatch}
+                    onWorkspaceDirChange={(value) => setField("workspace_dir", value)}
+                    onPickWorkspace={pickWorkspace}
                     onApplyGeneratedBrief={applyGeneratedBrief}
                     openRun={(runId) => requestNavigate(() => openDesk(card.id, runId))}
                     openDesk={() => requestNavigate(() => openDesk(card.id))}
@@ -952,27 +971,7 @@ function NextCardWorkspace({
                   <NextButton
                     variant="secondary" size="sm"
                     disabled={action.busy}
-                    onClick={() =>
-                      void action.run(async () => {
-                        setWorkspaceNotice("");
-                        setWorkspaceError("");
-                        const result = await api.pickFolder();
-                        if (!result.path) {
-                          if (result.error) setWorkspaceError(result.error);
-                          else setWorkspaceNotice("未选择目录");
-                          return;
-                        }
-                        await api.saveProject({ action: "update", id: card.id, workspace_dir: result.path });
-                        setEdited((current) => {
-                          if (!("workspace_dir" in current)) return current;
-                          const next = { ...current };
-                          delete next.workspace_dir;
-                          return next;
-                        });
-                        await refresh();
-                        setWorkspaceNotice(`已绑定工作区：${result.path}`);
-                      }, "workspace")
-                    }
+                    onClick={() => void action.run(async () => { await pickWorkspace(); }, "workspace")}
                   >
                     <FolderOpen className="size-3.5" aria-hidden="true" />
                     <span>{action.operation === "workspace" ? "选择中…" : "选择工作区"}</span>
