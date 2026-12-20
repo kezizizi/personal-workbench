@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CardOpenOptions } from "@/lib/routes";
 import { ExternalLink } from "lucide-react";
 import type { CandidateItem, ImportCandidate, Landing, LandingAction, VerificationItem } from "@/lib/apiTypes";
 import { cardStates, scheduleDateTime, type Overview } from "@/lib/model";
-import { fileNameOf, formatMoment, sourceLabel } from "@/lib/nextInbox";
+import { confirmButtonLabel, draftHasEdits, fileNameOf, formatMoment, sourceLabel } from "@/lib/nextInbox";
 import { landingNames, resultNames, type Draft } from "@/lib/nextInbox";
 import { InboxDateTime, InboxTag, NextField } from "./NextInboxParts";
 import { NextStatusBadge } from "./NextBoardStatus";
@@ -11,11 +11,11 @@ import { NextButton, NextCheckbox, NextDisclosure, NextNotice, NextReason, NextS
 
 const stepStateNames: Record<string, string> = { todo: "待办", in_progress: "进行中", done: "完成" };
 
-/** 候选卡：确认前能看清内容、选落地方式、改字段；来源消息默认折叠，原文放进「编辑」。 */
-export function NextCandidate({ item, draft, cards, categories, timeZone, busy, error, editing, selected, ignoreReason,
+/** 候选卡：默认只露标题、时间、落地方式和主按钮；来源消息、附件、忽略原因收进「更多」，原文放进「编辑」。 */
+export function NextCandidate({ item, draft, cards, categories, timeZone, busy, error, editing, stale, selected, ignoreReason,
   toggleSelected, toggleEditing, change, setField, setIgnoreReason, confirm, ignore, restore, openCard, openEntry }: {
   item: CandidateItem; draft: Draft; cards: Overview["projects"]; categories: Overview["categories"]; timeZone?: string;
-  busy: boolean; error?: string; editing: boolean; selected: boolean; ignoreReason: string;
+  busy: boolean; error?: string; editing: boolean; stale: boolean; selected: boolean; ignoreReason: string;
   toggleSelected: (checked: boolean) => void; toggleEditing: () => void;
   change: (patch: Partial<Draft>) => void; setField: (key: string, value: string) => void; setIgnoreReason: (value: string) => void;
   confirm: () => void; ignore: () => void; restore: () => void; openCard: (id: string, options?: CardOpenOptions) => void; openEntry: (id: string) => void;
@@ -31,6 +31,12 @@ export function NextCandidate({ item, draft, cards, categories, timeZone, busy, 
   const reason = !draft.action ? "请先选择落地方式" : draft.action === "append" && !draft.cardId ? "请先选择目标行动卡" : undefined;
   const title = row.summary || "未命名候选";
   const sourceText = draft.sourceText ?? row.source_text;
+  const cardName = cards.find(card => card.id === draft.cardId)?.name;
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [ignoring, setIgnoring] = useState(false);
+  const reasonRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (ignoring) reasonRef.current?.focus(); }, [ignoring]);
+  const hasMore = !!row.evidence || !!row.attachments.length || pending;
   return <>
     <div className="next-inbox-item-head">
       <div className="next-inbox-item-title">
@@ -47,19 +53,9 @@ export function NextCandidate({ item, draft, cards, categories, timeZone, busy, 
     {row.goal && <p className="next-inbox-body">{row.goal}</p>}
     {row.state === "ignored" && row.ignore_reason && <p className="next-inbox-meta">忽略原因：{row.ignore_reason}</p>}
     {row.review_reason && pending && <p className="next-inbox-meta">{row.review_reason}</p>}
-    {row.evidence && <NextDisclosure compact title={`来源消息${row.source_day ? ` · ${row.source_day}` : ""}`}>
-      <p className="next-inbox-quote">{row.evidence}</p>
-    </NextDisclosure>}
     {pending && row.source_text_unmatched && !row.source_text && <p className="next-inbox-meta">
       没能在归档里核对到他人的原话，落卡时只有上面的概括，请对照来源消息。
     </p>}
-    {!!row.attachments.length && <ul className="next-inbox-list" aria-label="附件">
-      {row.attachments.map(path => <li key={path}>
-        {pending ? <NextCheckbox label={`${fileNameOf(path)}（随确认挂上）`} checked={!draft.dropped.includes(path)}
-          onCheckedChange={checked => change({ dropped: checked ? draft.dropped.filter(name => name !== path) : [...draft.dropped, path] })} />
-          : <span className="next-inbox-meta">{fileNameOf(path)}</span>}
-      </li>)}
-    </ul>}
     {error && <NextNotice tone="danger">{error}</NextNotice>}
     {pending && <div className="next-inbox-landing" data-feature="INBOX-02.01">
       <NextField label="落地方式">
@@ -79,6 +75,8 @@ export function NextCandidate({ item, draft, cards, categories, timeZone, busy, 
         已有相似日程：{suggestion.similar_entries.map(entry => `${entry.title} ${formatMoment(entry.when, timeZone)}`).join("、")}
       </p>}
     </div>}
+    {pending && stale && !draftHasEdits(draft) && <p className="next-inbox-meta">这条已有更新，之前未确认的修改已丢弃。</p>}
+    {pending && !editing && draftHasEdits(draft) && <p className="next-inbox-meta">已保留你对这条的修改，确认后才生效。</p>}
     {pending && editing && <fieldset disabled={busy} className="next-inbox-edit" aria-label="编辑候选内容">
       {draft.action === "append" ? <NextField label="追加的进展" className="next-inbox-wide">
         <textarea rows={2} aria-label="追加的进展" className="next-field-textarea" value={draft.progress ?? (row.goal || row.summary)}
@@ -113,15 +111,38 @@ export function NextCandidate({ item, draft, cards, categories, timeZone, busy, 
       </NextField>}
     </fieldset>}
     {!pending && !!row.source_text && <p className="next-inbox-quote">{row.source_text}</p>}
+    {hasMore && <NextDisclosure compact title="更多" open={moreOpen} onToggle={event => setMoreOpen(event.currentTarget.open)}
+      summary={<span className="next-inbox-meta">{row.attachments.length ? `${row.attachments.length} 个附件` : ""}</span>}>
+      <div className="next-inbox-stack">
+        {row.evidence && <div>
+          <p className="next-inbox-meta">来源消息{row.source_day ? ` · ${row.source_day}` : ""}</p>
+          <p className="next-inbox-quote">{row.evidence}</p>
+        </div>}
+        {!!row.attachments.length && <ul className="next-inbox-list" aria-label="附件">
+          {row.attachments.map(path => <li key={path}>
+            {pending ? <NextCheckbox label={`${fileNameOf(path)}（随确认挂上）`} checked={!draft.dropped.includes(path)}
+              onCheckedChange={checked => change({ dropped: checked ? draft.dropped.filter(name => name !== path) : [...draft.dropped, path] })} />
+              : <span className="next-inbox-meta">{fileNameOf(path)}</span>}
+          </li>)}
+        </ul>}
+        {pending && <NextField label="忽略原因（选填）">
+          <input ref={reasonRef} aria-label="忽略原因（选填）" maxLength={400} className="next-field-input next-inbox-reason-input" value={ignoreReason}
+            onChange={event => setIgnoreReason(event.target.value)} />
+        </NextField>}
+      </div>
+    </NextDisclosure>}
     <div className="next-inbox-actions" data-feature="INBOX-02.02">
       {pending && <>
         <NextButton size="sm" variant="ghost" aria-expanded={editing} onClick={toggleEditing}>{editing ? "收起" : "编辑"}</NextButton>
-        <input aria-label="忽略原因（可选）" placeholder="忽略原因（可选）" maxLength={400} className="next-field-input next-inbox-reason-input"
-          value={ignoreReason} onChange={event => setIgnoreReason(event.target.value)} />
-        <NextButton size="sm" disabled={busy} onClick={ignore}>忽略</NextButton>
+        {ignoring && <NextButton size="sm" variant="ghost" onClick={() => setIgnoring(false)}>取消</NextButton>}
+        <NextButton size="sm" disabled={busy} onClick={() => {
+          if (!ignoring) { setIgnoring(true); setMoreOpen(true); return; }
+          setIgnoring(false);
+          ignore();
+        }}>{ignoring ? "确认忽略" : "忽略"}</NextButton>
         <NextReason reason={ready ? undefined : reason}>
           <NextButton size="sm" variant="primary" disabled={busy || !ready} onClick={confirm}>
-            {draft.action ? `确认：${landingNames[draft.action]}` : "确认"}
+            {confirmButtonLabel(draft, cardName)}
           </NextButton>
         </NextReason>
       </>}
@@ -151,7 +172,7 @@ export function NextVerification({ item, busy, error, timeZone, openCard, answer
     <div className="next-inbox-item-head">
       <div className="next-inbox-item-title">{row.summary || "助手的回写"}</div>
       <div className="next-inbox-tags">
-        <NextStatusBadge value="needs_verification" label="待核验" />
+        {pending && <NextStatusBadge value="needs_verification" label="待核验" />}
         <InboxTag>{row.agent || "未标识助手"}</InboxTag>
         {!pending && <InboxTag tone={row.state === "confirmed" ? "success" : "muted"}>{row.state === "confirmed" ? "已确认" : "已退回"}</InboxTag>}
       </div>

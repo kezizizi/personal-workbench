@@ -88,7 +88,7 @@
 
 ## 3. 与现有接口的关系
 
-- 界面通过 `POST /api/wechat/collect/start` 启动手动采集，拿到 `202` 和任务 ID 后轮询状态。任务 ID 同时是采集日志的轮次 ID。旧同步调用入口 `POST /api/wechat/collect` 和 `POST /api/collect/wechat` 继续提供完整执行响应。
+- 界面通过 `POST /api/wechat/collect/start` 启动手动采集，拿到 `202` 和任务 ID 后轮询状态。任务 ID 同时是采集日志的轮次 ID。`POST /api/wechat/collect/cancel`（参数 `job_id`）取消进行中的手动采集：返回 `202`，采集子进程被结束，这一轮记为 `interrupted` 且 `error_code` 为 `wechat_collect_cancelled`，任务结果 `status` 为 `cancelled`，水位线不推进；已进入水位线写入及之后的阶段返回 `409`；任务不存在返回 `404`，任务已结束返回 `409`。旧同步调用入口 `POST /api/wechat/collect` 和 `POST /api/collect/wechat` 继续提供完整执行响应。
 - 异步入口的准入失败不在 HTTP 状态码上体现：开关关闭、工具路径无效或已有采集在跑时，`POST /api/wechat/collect/start` 仍返回 `202`，随后 `GET /api/wechat/jobs/<id>` 的回执里 `status` 为 `403`／`400`／`409`，`result.error_code` 为 `wechat_collect_disabled`／`wechat_cli_unavailable`／`wechat_collect_busy`。任务回执保留 3600 秒、最多 20 条，过期后该 GET 返回 `404`。
 - 增量采集可传布尔值 `no_advance: true`，保留本轮归档和当前水位线。显式按天回补也保留水位线。初次手动增量默认回看 3 天，采集成功时建立水位线。新格式归档本身不作为增量起点。
 - 在消息来源启用「仅按近期活跃会话采集」后，手动和定时采集都从微信最近会话中发现窗口内已启用类型的活跃会话。该选项暂停固定会话清单，仍按配置进行过滤和隔离归档。折叠群聊、公众号和服务号聚合入口不参与动态采集。

@@ -33,6 +33,7 @@ export function useNextWechat(active: boolean, refresh: () => Promise<void>, ope
   const analysisStart = useAction();
   const cancelRequest = useAction();
   const collectionStart = useAction();
+  const collectionCancel = useAction();
   const archiveList = useAction();
   const progressUndo = useAction();
   const detailLoad = useAction<string>();
@@ -164,7 +165,7 @@ export function useNextWechat(active: boolean, refresh: () => Promise<void>, ope
   return {
     text, setText, runs, runError, keepProgress, setKeepProgress, logs, archive, message, setMessage, analysis, collection,
     jobError, analysisMessage, detail, preview, setPreview, confirmUndo, setConfirmUndo,
-    textAction, analysisStart, cancelRequest, collectionStart, archiveList, progressUndo, detailLoad, previewLoad,
+    textAction, analysisStart, cancelRequest, collectionStart, collectionCancel, archiveList, progressUndo, detailLoad, previewLoad,
     resetNotices() { setMessage(""); setPreview(undefined); setAnalysisMessage(""); },
     collecting, analyzing, analysisId, collectionId, openDetail,
     parseText() {
@@ -197,6 +198,10 @@ export function useNextWechat(active: boolean, refresh: () => Promise<void>, ope
     },
     cancelAnalysis(jobId: string) {
       void cancelRequest.run(async () => { await api.cancelAnalysis({ job_id: jobId }, AbortSignal.timeout(8000)); });
+    },
+    /** 停掉本轮采集：后端结束采集子进程，采集进度不前移；结果由任务轮询带回。 */
+    cancelCollect(jobId: string) {
+      void collectionCancel.run(async () => { await api.cancelCollection({ job_id: jobId }, AbortSignal.timeout(8000)); });
     },
     startCollect() {
       return collectionStart.run(async () => {

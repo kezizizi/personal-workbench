@@ -289,6 +289,7 @@ POST_ROUTES: Dict[str, PostRoute] = {
     "/api/collect/wechat": PostRoute(lambda h, parsed, body: WechatRoutes.handle_collect_wechat(h, body)),
     "/api/wechat/collect": PostRoute(lambda h, parsed, body: WechatRoutes.handle_collect_wechat(h, body)),
     "/api/wechat/collect/start": PostRoute(lambda h, parsed, body: WechatRoutes.handle_wechat_collect_start(h, body)),
+    "/api/wechat/collect/cancel": PostRoute(lambda h, parsed, body: WechatRoutes.handle_wechat_collect_cancel(h, body)),
     "/api/wechat/collect/undo-watermark": PostRoute(lambda h, parsed, body: WechatRoutes.handle_wechat_undo_watermark(h, body)),
     "/api/wechat/analyze-proposals": PostRoute(
         lambda h, parsed, body: WechatRoutes.handle_wechat_analyze_proposals(h, body, background=False)),
