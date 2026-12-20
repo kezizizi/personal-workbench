@@ -187,7 +187,7 @@ Phase 2 的实现与回归以 **HTTP/WS API + `Data Dir` 存储**为最高接缝
 - 看板：`/api/overview`、`/api/projects/upsert`、`/api/categories/upsert`；
 - 日程：`/api/schedules/create`、`/api/local-schedules/upsert`、`/api/tasks/complete`；
 - 简报与助手：`/api/brief/refresh`、`/api/llm/chat`、`/api/llm/chat/history`、`/api/memory`；
-- 微信：`/api/wechat/collect`、`/api/wechat/collect/start`、`/api/wechat/collect/status`、`/api/wechat/collect/undo-watermark`、`/api/wechat/recent-logs`、`/api/wechat/archive`、`/api/wechat/sessions`、`/api/wechat/jobs/<id>`、`/api/wechat/analyze-proposals`、`/api/wechat/analyze/start`、`/api/wechat/adopt-proposals`；
+- 微信：`/api/wechat/collect`、`/api/wechat/collect/start`、`/api/wechat/collect/cancel`、`/api/wechat/collect/status`、`/api/wechat/collect/undo-watermark`、`/api/wechat/recent-logs`、`/api/wechat/archive`、`/api/wechat/sessions`、`/api/wechat/jobs/<id>`、`/api/wechat/analyze-proposals`、`/api/wechat/analyze/start`、`/api/wechat/adopt-proposals`；
 - 安装/生态：`/api/setup`、`/api/settings`、`/api/setup/schedule`；
 - 派单：`/api/dispatch/*`、`/api/runs*`、`/ws/events`；
 - 健康：`/api/health`。

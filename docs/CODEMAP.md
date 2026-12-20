@@ -59,8 +59,8 @@
 - 组件：`src/components/NextInbox.tsx`、`src/components/NextInboxCandidate.tsx`、`src/components/NextInboxImport.tsx`、`src/components/NextInboxParts.tsx`、`src/components/NextInboxSuggestions.tsx`
 - 样式：`src/styles/next-inbox.css`
 - 相关 lib/hook：`src/hooks/useNextInbox.ts`、`src/hooks/useNextWechat.ts`、`src/lib/nextInbox.ts`
-- 后端：`workbench/inbox.py`、`workbench/inbox_routes.py`、`workbench/candidate_landing.py`、`workbench/learning_suggestions.py`、`workbench/wechat_routes.py`、`workbench/wechat_pipeline.py`
-- 测试：`src/lib/nextInbox.test.mjs`、`workbench/tests/next_inbox_browser_test.py`、`workbench/tests/inbox_candidates_test.py`、`workbench/tests/inbox_browser_test.py`、`workbench/tests/learning_suggestions_test.py`
+- 后端：`workbench/inbox.py`、`workbench/inbox_routes.py`、`workbench/candidate_landing.py`、`workbench/learning_suggestions.py`、`workbench/wechat_routes.py`（含 `POST /api/wechat/collect/cancel`，取消机制在 `workbench/collect_deadline.py`、`workbench/wechat_collect_runtime.py`）、`workbench/wechat_pipeline.py`
+- 测试：`src/lib/nextInbox.test.mjs`、`workbench/tests/wechat_collect_status_test.py`（含取消采集）、`workbench/tests/next_inbox_browser_test.py`、`workbench/tests/inbox_candidates_test.py`、`workbench/tests/inbox_browser_test.py`、`workbench/tests/learning_suggestions_test.py`
 - 决定文档：`docs/ux/pages/inbox.md`
 
 ### SETTINGS 设置

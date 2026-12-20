@@ -311,6 +311,11 @@ An active Action Card to which a confirmed Import Candidate appends a progress e
 
 A selected conversation whose messages and eligible attachments stay in a separate local archive. Its content is excluded from analysis, proposals, briefs, and attachment binding.
 
+**Cancelled Collection** (已取消的采集)
+
+A manual WeChat collection the user stopped before it reached the watermark stage. It is recorded as an `interrupted` run with error code `wechat_collect_cancelled` (collector exit code 130), never advances the Watermark, and keeps any archive files already written. The Inbox labels it "已取消" and does not treat it as a failure. See [ADR 0052](docs/adr/0052-manual-wechat-collection-can-be-cancelled.md).
+_Avoid_: Failed collection, aborted run
+
 **WeChat Collection Watermark**
 
 The saved end time used as the starting point for the next incremental collection. A collection can archive messages while keeping the previous watermark.

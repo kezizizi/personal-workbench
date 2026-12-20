@@ -72,6 +72,7 @@ def check(browser, url, shots):
     meeting = queue.get_by_role("article", name="周五组会")
     expect(meeting.get_by_role("combobox", name="落地方式")).to_have_value("entry")
     expect(meeting).to_contain_text("建议：有明确开始与结束时间")
+    meeting.get_by_text("更多", exact=True).click()  # 附件收在「更多」里，先展开再取消勾选
     meeting.get_by_role("checkbox", name="draft.docx（随确认挂上）").click()
     meeting.get_by_role("button", name="确认：建为日程").click()
     expect(queue.get_by_role("article", name="周五组会")).to_have_count(0)
@@ -96,7 +97,7 @@ def check(browser, url, shots):
     expect(progress.get_by_role("combobox", name="落地方式")).to_have_value("append")
     expect(progress.get_by_role("combobox", name="目标行动卡")).to_have_value(card["id"])
     expect(progress).to_contain_text("建议：标题与已有行动卡《论文初稿》相近")
-    progress.get_by_role("button", name="确认：追加到某张卡").click()
+    progress.get_by_role("button", name="确认：追加到「论文初稿」").click()
     expect(queue.get_by_role("article", name="论文初稿")).to_have_count(0)
     assert any("第二章写完" in line for line in api(f"api/store/cards?id={card['id']}")["item"]["progress"])
 
@@ -106,7 +107,7 @@ def check(browser, url, shots):
     expect(opinion).to_contain_text("没有找到对应的行动卡")
     opinion.get_by_role("combobox", name="落地方式").select_option(label="追加到某张卡")
     opinion.get_by_role("combobox", name="目标行动卡").select_option(label="论文初稿")
-    opinion.get_by_role("button", name="确认：追加到某张卡").click()
+    opinion.get_by_role("button", name="确认：追加到「论文初稿」").click()
     expect(queue.get_by_role("article", name="导师口头意见")).to_have_count(0)
     context = api(f"api/store/cards?id={card['id']}")["item"]
     assert len(context["progress"]) == 2, context

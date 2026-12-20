@@ -109,7 +109,12 @@ def _handled_items():
     ignored = _candidate("c10", "已忽略的事项", kind="task")
     ignored["state"] = "handled"
     ignored["candidate"].update(state="ignored", ignore_reason="重复事项")
-    return [done, ignored]
+    confirmed = {"type": "verification", "id": "v9", "state": "handled", "title": "已确认的回写", "source": "助手",
+                 "verification": {"id": "v9", "card_id": "card-1", "state": "confirmed", "agent": "Codex", "dispatch_id": "", "session_id": "",
+                                  "summary": "已确认的回写", "created_at": "2026-12-10T13:09:00", "handled_at": "2026-12-10T14:00:00",
+                                  "return_reason": "", "revision": 2, "changes": {"progress": "已完成对比"}},
+                 "card": {"id": "card-1", "name": "整理文献阅读摘要", "status": "pending"}}
+    return [done, ignored, confirmed]
 
 
 def _run(run_id, state, stage, stages=None, **extra):
@@ -187,7 +192,10 @@ def _install_routes(page, stub: Stub):
         results = []
         for row in body.get("items", []):
             stub.removed.add(row["id"])
-            results.append({"id": row["id"], "ok": True})
+            landing = row.get("landing") or {}
+            outcome = {"kind": landing["action"], "id": "entry-1" if landing["action"] == "entry" else landing.get("card_id", ""),
+                       "card_id": landing.get("card_id", "")} if landing else None
+            results.append({"id": row["id"], "ok": True, **({"result": outcome} if outcome else {})})
         fulfill(route, {"results": results})
 
     page.route(re.compile(r"/api/inbox/(candidates|verifications|proposals|suggestions|preferences)$"), inbox_post)
@@ -209,6 +217,7 @@ def _install_routes(page, stub: Stub):
         {"job_id": "job-1", "state": "running", "elapsed_seconds": 1} if stub.runs["active_runs"] else
         {"job_id": "job-1", "state": "finished", "elapsed_seconds": 5, "result": {"total_messages": 3, "watermark_advanced": False}})))
     page.route(re.compile(r"/api/wechat/collect/undo-watermark$"), post_ok({"end": None}))
+    page.route(re.compile(r"/api/wechat/collect/cancel$"), post_ok({"job_id": "job-1", "state": "running", "elapsed_seconds": 1}))
     page.route(re.compile(r"/api/wechat/recent-logs$"), lambda route: fulfill(route, {"logs": [
         {"filename": "2026-12-11_0930_wechat_raw.md", "md_path": ARCHIVE_PATH, "mtime": "2026-12-11 09:31",
          "window": {"start": "2026-12-10T09:30:00", "end": "2026-12-11T09:30:00", "hours": 24}, "messages": 3, "chats_count": 2,
@@ -289,30 +298,52 @@ def run_suite(shots_dir: Path | None = None):
             batch = stub.last("/candidates")
             assert batch["action"] == "confirm" and [row["id"] for row in batch["items"]] == ["c1", "c2"], batch
             expect(root.get_by_role("group", name="批量处理")).to_have_count(0)
-            expect(root.get_by_role("status", name="操作回执")).to_contain_text("已确认 2 项")
+            receipt = root.get_by_role("status", name="操作回执")
+            expect(receipt).to_contain_text("已确认 2 项")
+            expect(receipt.get_by_role("button", name="到已处理查看")).to_be_visible()
 
             # INBOX-02.01 / 02.02 candidate card: folded source, edit area holds the original text, confirm / ignore
             stub.removed.clear()
             page.reload(wait_until="networkidle")
             meeting = root.get_by_role("article", name="周五组会")
             expect(meeting.get_by_text("来源原话：周五上午开组会")).to_be_hidden()
-            meeting.get_by_text("来源消息").click()
+            # default: title, time, landing and the primary buttons only; source, attachments and the ignore reason sit under 更多
+            expect(meeting.get_by_role("button", name="忽略", exact=True)).to_be_visible()
+            expect(meeting.get_by_label("忽略原因（选填）")).to_be_hidden()
+            meeting.get_by_text("更多", exact=True).click()
+            expect(meeting.get_by_text("来源消息")).to_be_visible()
             expect(meeting.get_by_text("来源原话：周五上午开组会")).to_be_visible()
+            expect(meeting.get_by_role("list", name="附件")).to_be_visible()
+            expect(meeting.get_by_label("忽略原因（选填）")).to_be_visible()
             expect(meeting).to_contain_text("微信")
             expect(meeting).not_to_contain_text("wechat")
             expect(meeting.get_by_label("原文")).to_have_count(0)
             meeting.get_by_role("button", name="编辑").click()
             expect(meeting.get_by_label("原文")).to_have_value("周五上午十点开组会")
             meeting.get_by_label("标题").fill("周五组会（改）")
+            # A2: the edit survives a reload (saved per candidate on this machine) and says so
+            page.reload(wait_until="networkidle")
+            meeting = root.get_by_role("article", name="周五组会")
+            expect(meeting).to_contain_text("已保留你对这条的修改")
+            meeting.get_by_role("button", name="编辑").click()
+            expect(meeting.get_by_label("标题")).to_have_value("周五组会（改）")
             meeting.get_by_role("button", name="确认：建为日程").click()
+            expect(root.get_by_role("status", name="操作回执")).to_contain_text("已建为日程「周五组会（改）」")
+            expect(root.get_by_role("status", name="操作回执").get_by_role("button", name="查看", exact=True)).to_be_visible()
+            assert page.evaluate("() => localStorage.getItem('workbench-inbox-drafts')") in (None, "{}"), "confirming must clear the saved edit"
             confirm = stub.last("/candidates")
             assert confirm["items"][0]["landing"]["action"] == "entry", confirm
             assert confirm["items"][0]["landing"]["fields"] == {"title": "周五组会（改）"}, confirm
             stub.removed.clear()
             page.reload(wait_until="networkidle")
             task = root.get_by_role("article", name="整理申报材料")
-            task.get_by_label("忽略原因（可选）").fill("重复事项")
+            task.get_by_role("combobox", name="落地方式").select_option(label="追加到某张卡")
+            expect(task.get_by_role("button", name=re.compile("^确认"))).to_be_disabled()
+            task.get_by_role("combobox", name="落地方式").select_option(label="建为日程")
+            expect(task.get_by_label("忽略原因（选填）")).to_be_hidden()
             task.get_by_role("button", name="忽略", exact=True).click()
+            task.get_by_label("忽略原因（选填）").fill("重复事项")
+            task.get_by_role("button", name="确认忽略").click()
             ignore = stub.last("/candidates")
             assert ignore["action"] == "ignore" and ignore["items"][0]["reason"] == "重复事项", ignore
             stub.removed.clear()
@@ -386,11 +417,14 @@ def run_suite(shots_dir: Path | None = None):
             expect(root.locator("article")).to_have_count(2)
             assert any("type=candidate" in url for url in stub.gets), stub.gets
             page.get_by_role("tab", name="已处理").click()
+            handled_verification = root.get_by_role("article", name="已确认的回写")
+            expect(handled_verification).to_contain_text("已确认")
+            expect(handled_verification.locator(".next-status-pill", has_text="待核验")).to_have_count(0)
             expect(root.get_by_role("article", name="已完成的会议")).to_contain_text("已建为日程")
             expect(root.get_by_role("article", name="已忽略的事项")).to_contain_text("已忽略")
             expect(root.get_by_role("article", name="已忽略的事项").get_by_role("button", name="恢复待处理")).to_be_visible()
             expect(root.get_by_role("article", name="已完成的会议").get_by_role("button", name="查看结果")).to_be_visible()
-            expect(root.get_by_role("group", name="条目类型").get_by_role("button", name=re.compile("^待核验"))).to_have_count(0)
+            expect(root.get_by_role("group", name="条目类型").get_by_role("button", name=re.compile("^未答复建议"))).to_have_count(0)
             page.get_by_role("tab", name=re.compile("^待处理")).click()
 
             # Load failure keeps the filters and offers a retry
@@ -484,20 +518,25 @@ def run_suite(shots_dir: Path | None = None):
             expect(drawer.get_by_text("当前阶段：读取历史消息")).to_be_visible()
             for term in ("发现会话", "写入归档", "隔离归档", "绑定附件", "未开始"):
                 expect(drawer).not_to_contain_text(term)
-            expect(drawer.get_by_role("button", name="采集中…")).to_be_disabled()
-            expect(drawer.get_by_text("正在采集，请等待完成")).to_be_visible()
+            # INBOX-07.06: while this window's collection runs, "采集新消息" is replaced by "取消采集"
+            expect(drawer.get_by_role("button", name="采集新消息")).to_have_count(0)
+            cancel_button = drawer.get_by_role("button", name="取消采集")
+            expect(cancel_button).to_be_enabled()
             expect(drawer).not_to_contain_text("AM")
             _run_axe(page, "inbox-drawer-wechat-running")
             _assert_no_overflow(page, "inbox-drawer-wechat-running")
             if shots_dir:
                 page.screenshot(path=str(shots_dir / "drawer-wechat-running-desktop.png"))
 
-            # stalled: hint and diagnostics pointer, no cancel button
+            # stalled: hint and diagnostics pointer; the cancel button stays so a stuck run can be stopped
             stalled = _run("run-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "stalled", "history", last_progress_at="2026-12-11T09:00:00", finished_at=None)
             stub.runs = _runs(active=[stalled])
             expect(drawer.get_by_text("没有进展")).to_be_visible(timeout=6000)
             expect(drawer.get_by_text("设置 → 诊断", exact=False)).to_be_visible()
-            expect(drawer.get_by_role("button", name=re.compile("取消采集"))).to_have_count(0)
+            cancel_button = drawer.get_by_role("button", name="取消采集")
+            expect(cancel_button).to_be_visible()
+            cancel_button.click()
+            assert stub.last("collect/cancel") == {"job_id": "job-1"}
 
             # failed: failing stage and reason
             failed = _run("run-cccccccccccccccccccccccccccccccc", "failed", "history",

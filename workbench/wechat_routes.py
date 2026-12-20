@@ -14,6 +14,7 @@ from storage import atomic_write_json, load_json, recent_wechat_files
 import onboarding
 import wechat_collect_runtime as collect_runtime
 import wechat_jobs
+import collect_deadline
 from import_sources import register_import_candidates
 from wechat_archive import (
     resolve_wechat_archive,
@@ -26,6 +27,10 @@ from wechat_pipeline import (
     analyze_wechat_log,
     register_wechat_analysis,
 )
+
+
+# 采集进度（水位线）一旦写入，取消就撤不回去了：这些阶段不再接受取消。
+_PAST_CANCEL_STAGES = {"watermark", "analysis", "brief"}
 
 
 class WechatRoutes:
@@ -127,7 +132,29 @@ class WechatRoutes:
         self.send_json(*_collect_wechat(body))
 
     def handle_wechat_collect_start(self, body) -> None:
-        self.send_json(*wechat_jobs.start("collect", lambda job_id: _collect_wechat(body, run_id=job_id)))
+        def operation(job_id):
+            token = collect_deadline.cancel_event.set(wechat_jobs.cancel_event(job_id))
+            try:
+                return _collect_wechat(body, run_id=job_id)
+            finally:
+                collect_deadline.cancel_event.reset(token)
+        self.send_json(*wechat_jobs.start("collect", operation))
+
+    def handle_wechat_collect_cancel(self, body) -> None:
+        """Stop this round of collection: the collector and its child processes unwind, the watermark stays put."""
+        job_id = body.get("job_id")
+        row = wechat_jobs.status(job_id) if isinstance(job_id, str) else None
+        if row is None or row["kind"] != "collect":
+            self.send_json(404, {"error": "找不到这个采集任务，可能已过期。"})
+            return
+        if row["state"] != "running":
+            self.send_json(409, {"error": "这轮采集已经结束，无法取消。"})
+            return
+        active = next((run for run in collect_runtime.status(1)["active_runs"] if run["run_id"] == job_id), None)
+        if active and active["stage"] in _PAST_CANCEL_STAGES:
+            self.send_json(409, {"error": "采集已写入进度，正在收尾，无法取消。"})
+            return
+        self.send_json(202, wechat_jobs.cancel(job_id) or row)
 
     def handle_wechat_undo_watermark(self, body) -> None:
         from scripts.wechat_collector import undo_watermark

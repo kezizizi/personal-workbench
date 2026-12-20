@@ -80,8 +80,11 @@ def a2(pg, ctx):
     a.get_by_role("button", name="编辑").click(); pg.wait_for_timeout(400)
     tb = a.get_by_role("textbox", name=re.compile("标题|名称")).first; tb.fill("改过的标题")
     pg.get_by_role("navigation", name="工作台区域").get_by_role("link", name="看板").click(); pg.wait_for_timeout(600); go(pg, "inbox")
-    titles = pg.get_by_role("article").filter(has_text="改过的标题").count()
-    return {"结果": f"编辑候选标题后切走再回来，改动还在={bool(titles)}"}
+    a = pg.get_by_role("article").filter(has_text="整理巡检脚本使用说明").first
+    hint = a.get_by_text("已保留你对这条的修改").count()
+    a.get_by_role("button", name="编辑").click(); pg.wait_for_timeout(300)
+    kept = a.get_by_role("textbox", name=re.compile("标题|名称")).first.input_value() == "改过的标题"
+    return {"结果": f"编辑候选标题后切走再回来，改动还在={kept}（回来后有「已保留」提示={bool(hint)}）"}
 # B1 派单草稿：手改提示词 → 刷新
 def b1(pg, ctx):
     open_card(pg); pg.get_by_role("tab", name="派单").click(); pg.wait_for_timeout(300)

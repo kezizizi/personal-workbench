@@ -307,6 +307,7 @@
 - **INBOX-07.03 采集增量消息与进度监控**：入口：「采集增量消息」按钮及下方「近期采集轮次」`<details>` 折叠详情；效果：调 `POST /api/wechat/collect/start`，`sessionStorage` 持久化 `job_id` 并每 2 秒轮询 `collectionJob`、每 2.5 秒轮询 `wechatRuns`；隐性规则：未开启或采集中禁用按钮。
 - **INBOX-07.04 查看近期归档与分析结果**：入口：「查看近期归档」按钮，列表内「查看分析结果」「分析 / 分析本轮提案」按钮；效果：调 `GET /api/wechat/recent-logs` 与 `GET /api/wechat/archive` 展示归档概要与提案；隐性规则：受保护子树归档拒绝分析。
 - **INBOX-07.05 预览发送范围、确认分析与取消分析**：入口：点击分析后弹出的「确认发送范围」面板「确认分析 / 取消」按钮，分析进行中显示的「取消分析」按钮；效果：确认后调 `POST /api/wechat/analyze/start` 并轮询 `analysisJob`，取消调 `POST /api/wechat/analyze/cancel`；隐性规则：无可用会话或未配置模型时禁用「确认分析」。
+- **INBOX-07.06 取消采集**（2026-12-17 新增，工单 #175）：入口：采集进行中，「采集新消息」位置换成的「取消采集」按钮；效果：调 `POST /api/wechat/collect/cancel`（参数 `job_id`），后端停掉本轮采集并结束采集子进程，不推进采集进度（水位线），任务结果为 `status: "cancelled"`，这一轮在「近期采集」里标「已取消」；隐性规则：采集已写入进度、进入收尾阶段后拒绝取消（返回 409）；测试实例的采集路由被禁用，取消的实际效果由后端测试覆盖。
 
 ---
 
@@ -513,6 +514,7 @@
 | `src/components/ImportPanel.tsx` | 按钮/折叠 | 采集增量消息 / 轮次详情 `<summary>` | `INBOX-07.03` | — |
 | `src/components/ImportPanel.tsx` | 按钮 | 查看近期归档 / 查看分析结果 / 分析 / 分析本轮提案 | `INBOX-07.04` | — |
 | `src/components/ImportPanel.tsx` | 区块/按钮 | `确认发送范围` / 确认分析 / 取消 / 取消分析 | `INBOX-07.05` | — |
+| `src/components/ImportPanel.tsx` | 按钮 | 取消采集 | `INBOX-07.06` | — |
 | `src/components/SettingsPanels.tsx` | 标签页 | 消息来源 / 模型 / 助手 / 派单偏好 / 身份档案 / 时区与更新 / 旧数据迁移 / 诊断 | `SETTINGS-01`..`SETTINGS-10` | — |
 | `src/components/SettingsPanels.tsx` | 控件/选项/按钮 | 启用微信采集 / 采集调度方式（仅手动触发 / 按固定间隔 / 每日定点采集）/ 间隔小时数（每 N 小时）/ 添加时间点 / `移除时间点` / 保存消息来源 | `SETTINGS-01.01` | — |
 | `src/components/SettingsPanels.tsx` | 按钮 | 检测采集工具 / 前往旧数据迁移 | `SETTINGS-01.02` | — |
