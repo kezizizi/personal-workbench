@@ -109,11 +109,7 @@ def b3(pg, ctx):
     pg.get_by_role("textbox", name="补充交付要求").fill("[[slow]] x"); pg.get_by_role("button", name="生成指令").click(); pg.wait_for_timeout(1500)
     pg.get_by_role("button", name="发给助手").click(); pg.wait_for_timeout(3000)
     before = db_rows("select state from runs where id not like 'run-fixture%'")
-    near = pg.locator(".next-graph-editor-bar").get_by_role("alert").count()
     restart_server_keep_data(); pg.wait_for_timeout(4000)
-    pg.get_by_role("button", name="重试").first.click(); pg.wait_for_timeout(2500)
-    after_retry = pg.locator("[role=alert]").count()
-    pg.reload(); pg.wait_for_timeout(1500)
     after = db_rows("select state, json_extract(body,'$.error') from runs where id not like 'run-fixture%'")
     pg.screenshot(path=str(OUT) + "/int-B-restart.png")
     head = pg.get_by_role("region", name=re.compile("运行时间线")).first.inner_text()[:160].replace("\n", " ") if pg.get_by_role("region", name=re.compile("运行时间线")).count() else ""
