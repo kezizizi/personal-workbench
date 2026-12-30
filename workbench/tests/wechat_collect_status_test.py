@@ -32,9 +32,38 @@ from split_patch import patch_server  # noqa: E402
 import store_fixtures  # noqa: E402
 import wechat_collect_runtime as runtime
 import wechat_jobs
+import wechat_collect_query as query
 from scripts import wechat_collector as collector
 import workbench_runtime
 from workbench_runtime import FakeClock, Runtime
+
+
+class SessionDiscoveryTests(unittest.TestCase):
+    def test_silent_exit_retries_only_discovery(self):
+        with patch.object(query, "run_process_tree", side_effect=[
+            subprocess.CompletedProcess([], 1, "", ""),
+            subprocess.CompletedProcess([], 0, "[{}]", ""),
+        ]) as run:
+            self.assertEqual(query.fetch_recent_sessions("cli", 300), ([{}], None))
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[0], run.call_args_list[1])
+
+    def test_silent_failure_stays_failed(self):
+        with patch.object(query, "run_process_tree", return_value=
+                          subprocess.CompletedProcess([], 1, " ", "")) as run:
+            rows, error = query.fetch_recent_sessions("cli", 300)
+            self.assertEqual(rows, [])
+            self.assertIn("rc=1", error)
+            self.assertIn("未输出", error)
+            self.assertEqual(run.call_count, 2)
+
+    def test_unclassified_traceback_never_exposes_stdout(self):
+        with patch.object(query, "run_process_tree", return_value=
+                          subprocess.CompletedProcess([], 1, "private", "Traceback (private)")) as run:
+            _, error = query.fetch_recent_sessions("cli", 300)
+            self.assertNotIn("private", error)
+            self.assertIn("已隐藏", error)
+            run.assert_called_once()
 
 
 class CollectionStatusTests(unittest.TestCase):

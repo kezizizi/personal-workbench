@@ -56,7 +56,17 @@ def run_wechat_cli(cli_path: str, args: List[str]) -> Tuple[int, str, str]:
     for attempt in range(2):
         try:
             proc = run_process_tree([cli_path, *args], timeout=CLI_TIMEOUT_SECONDS, env=env)
-            return proc.returncode, proc.stdout or "", redact_error(proc.stderr)
+            detail = redact_error(proc.stderr)
+            if proc.returncode and args[:1] == ["sessions"] and not detail:
+                # stdout may contain partial session records, even on failure.
+                if (proc.stderr or "").strip() or (proc.stdout or "").strip():
+                    detail = "诊断内容已隐藏，请检查 CLI 运行环境"
+                elif proc.returncode == 1 and attempt == 0:
+                    workbench_runtime.clock().sleep(remaining(1.0))
+                    continue
+                else:
+                    detail = "CLI 未输出诊断信息，请检查微信登录状态和 CLI 运行环境后重试"
+            return proc.returncode, proc.stdout or "", detail
         except subprocess.TimeoutExpired:
             return -1, "", f"wechat-cli 调用超时（>{CLI_TIMEOUT_SECONDS}s）"
         except OSError as exc:
@@ -74,7 +84,8 @@ def fetch_recent_sessions(cli_path: str, query_limit: int) -> Tuple[List[Dict[st
     try:
         rc, out, err = run_wechat_cli(cli_path, ["sessions", "--limit", str(query_limit), "--format", "json"])
         if rc != 0:
-            return [], f"wechat-cli sessions failed (rc={rc}): {redact_error(err or out)}"
+            detail = redact_error(err) or "CLI 未输出可安全显示的诊断信息"
+            return [], f"wechat-cli sessions failed (rc={rc}): {detail}"
         items = json.loads(out)
         if not isinstance(items, list):
             return [], "wechat-cli sessions returned non-list JSON"
